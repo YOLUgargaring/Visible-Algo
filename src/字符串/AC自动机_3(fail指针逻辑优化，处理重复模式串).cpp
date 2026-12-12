@@ -1,31 +1,44 @@
 #include<bits/stdc++.h>
-#define int long long int
 
 using namespace std;
 
 //模板原题: 洛谷P5357 Link: https://www.luogu.com.cn/problem/P5357
-class ACauto {
-    const static int MAXN=2e5+5;
-    const static int MAXM=2e5+5;
-    const static int z=26;
+class ACauto {//AC自动机-字符串多模式匹配
+// fail pointer toposort optimized and repeat pattern handling version
 private:
-    int node[MAXN][z];
-    int fail[MAXN];
-    int in[MAXN];
-    int tot;           
+    const static int MAXN=2e5+5;//模式串最长长度和
+    const static int z=27;//字符集大小
+    vector<vector<int>>node;//状态节点池,node[u][c]:状态u读入字符c后到达的状态
+    vector<int>fail;//fail[u]:节点u的失配指针
+    vector<int>in;//in[u]:节点u被fail指针进入的入度
+    int tot;//非根节点数量
+    int id;//编号戳
 public:
-    int cnt[MAXM];
-    int pos[MAXM];
+    vector<int>cnt;//cnt[u]:节点u对应的匹配次数
+    vector<int>pos;//pos[i]:第i个模式串对应的终点节点
+
+    // 初始化自动机
+    ACauto() {
+        tot=0;
+        id=0;
+        node.assign(MAXN,vector<int>(z,0));
+        fail.assign(MAXN,0);
+        in.assign(MAXN,0);
+        cnt.assign(MAXN,0);
+        pos.assign(MAXN,0);
+    }
+
     void ReACauto() {
         for(int i=0;i<=tot;i++){
-            memset(node[i],0,sizeof(node[i]));
+            node[i].assign(z,0);
             fail[i]=in[i]=cnt[i]=0;
         }
-        tot=0;
-        memset(pos,0,sizeof(pos));
+        tot=id=0;
+        pos.assign(MAXN,0);
     }
     
-    void insert(string word,int idx) {
+    // 自动机插入字符串word
+    void insert(string word) {
         int u=0;
         for(char c:word){
             int v=c-'a';
@@ -35,9 +48,11 @@ public:
             }
             u=node[u][v];
         }
-        pos[idx]=u;
+        pos[++id]=u;
     }
-    void build() {
+
+    // 构建自动机
+    void buildAC() {
         queue<int>q;
         for(int i=0;i<z;i++){
             if(node[0][i]){
@@ -58,7 +73,9 @@ public:
             }
         }
     }
-    void query(string text) {
+
+    // 扫描文本串text,记录节点贡献
+    void scan(string text) {
         int u=0;
         for(char c:text){
             int v=c-'a';
@@ -66,6 +83,8 @@ public:
            cnt[u]++;
         }
     }
+
+    // 拓扑排序统计fail树贡献,得出对应节点匹配次数
     void topoSort(){
         queue<int>q;
         for(int i=1;i<=tot;i++){
@@ -79,24 +98,33 @@ public:
             if(in[fail[u]]==0) q.push(fail[u]);
         }
     }
+
+    // 构建匹配文本串为text的AC自动机
+    void build(string text){
+        buildAC();
+        scan(text);
+        topoSort();
+    }
+
+    // 查询第i个模式串在文本串中的出现次数
+    int queryOCC(int i){
+        return cnt[pos[i]];
+    }
 };
 
 void solve() {
     int n;
     cin>>n;
     ACauto ac;
-    ac.ReACauto();
     for(int i=1;i<=n;i++){
         string s;
         cin>>s;
-        ac.insert(s,i);
+        ac.insert(s);
     }
     string t;
     cin>>t;
-    ac.build();
-    ac.query(t);
-    ac.topoSort();
-    for(int i=1;i<=n;i++) cout<<ac.cnt[ac.pos[i]]<<endl;
+    ac.build(t);
+    for(int i=1;i<=n;i++) cout<<ac.queryOCC(i)<<endl;
 } 
  
 signed main(){
@@ -104,8 +132,7 @@ signed main(){
     cin.tie(nullptr);
     int T;
     //cin>>T;
-	   T=1;
-       int n;
-	  while(T--) solve();
+	T=1;
+	while(T--) solve();
     return 0;
 }

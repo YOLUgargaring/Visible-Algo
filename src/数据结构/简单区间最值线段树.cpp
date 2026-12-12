@@ -23,8 +23,8 @@ struct SegTree{//线段树,单点修改,区间最值查询
 
     void updateP(int root,int l,int r,int p,int v){//单点修改
         if(l==r){
-            tree[root].mx=v;
-            tree[root].mn=v;
+            tree[root].mx=max(tree[root].mx,v);
+            tree[root].mn=min(tree[root].mn,v);
             return;
         }
         int md=l+(r-l)/2;

@@ -72,8 +72,6 @@ template<typename T> struct SuffixArray{//后缀数组
         return res;
     }
 };
-template<typename T>SuffixArray(const vector<T>&)->SuffixArray<T>;
-SuffixArray(const string&)->SuffixArray<char>;
 using SAchar=SuffixArray<char>;
 using SAint=SuffixArray<int>;
 /* - ↑↑↑ - The Suffix Array Template - ↑↑↑ - */
@@ -82,7 +80,7 @@ using SAint=SuffixArray<int>;
 void solve_by_YOLU(){
     string s;
     cin>>s;
-    SuffixArray SA(s);
+    SAchar SA(s);
     for(int i=1;i<=SA.n;i++) cout<<SA.sa[i]<<" ";
 } 
 /*=============...solving...=============*/
