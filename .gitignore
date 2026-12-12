@@ -43,4 +43,20 @@ playwright-report/
 tmp/
 temp/
 
-
+# 主项目中的开发资料和构建工具
+/docs/
+/参考分析/
+/验收记录/
+/原PV/
+/临时任务.txt
+/README_cpps.md
+/requirements.txt
+/src/README.md
+/design/**
+!/design/**/
+!/design/**/*.svg
+!/design/**/*.blend
+/tools/*
+!/tools/server.mjs
+!/tools/embed-codes.mjs
+!/tools/web-source-paths.mjs
