@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>算法与数据结构可视化</title>
+  <title>Visible Algo · 算法与数据结构可视化</title>
+  <script src="js/themes.js"></script>
+  <link rel="stylesheet" href="css/themes.css">
   <link rel="stylesheet" href="css/style.css">
   <script>
     window.MathJax = {
@@ -15,34 +17,193 @@
       options: { skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"] }
     };
   </script>
-  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 </head>
 <body>
-  <aside id="sidebar">
-    <div class="brand">
-      <span class="brand-mark">λ</span>
-      <span class="brand-text">Visible Algo</span>
-    </div>
-    <nav id="nav" aria-label="算法导航"></nav>
-    <div class="sidebar-foot">
-      <span>C++算法模板源代码仓库：</span>
-      <a class="github-link" href="https://github.com/YOLUgargaring/Structive-CP-Algorithm-Snippets-cpp"
-        target="_blank" rel="noopener noreferrer" aria-label="打开 GitHub 源代码仓库" title="打开 GitHub 源代码仓库">
-        <svg class="github-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="currentColor" d="M12 .5A11.5 11.5 0 0 0 8.36 23c.58.11.79-.25.79-.56v-2.17c-3.23.7-3.91-1.56-3.91-1.56-.53-1.35-1.3-1.71-1.3-1.71-1.06-.72.08-.7.08-.7 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.75 0-1.27.45-2.31 1.19-3.12-.12-.29-.52-1.48.11-3.08 0 0 .97-.31 3.18 1.19a11.1 11.1 0 0 1 5.79 0c2.21-1.5 3.17-1.19 3.17-1.19.63 1.6.23 2.79.11 3.08.74.81 1.19 1.85 1.19 3.12 0 4.47-2.72 5.46-5.31 5.75.42.36.79 1.08.79 2.18v3.24c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/>
-        </svg>
-      </a>
-    </div>
-  </aside>
+  <div id="app-startup">
+    <p id="startup-status" class="startup-message" role="status" aria-atomic="true"></p>
+    <noscript><p class="startup-message">启用 JavaScript 后即可打开 Visible Algo。</p></noscript>
+  </div>
 
-  <main id="main">
-    <div id="panel" class="panel">
-      <p class="placeholder">从左侧选择一个算法板块开始。</p>
+  <section id="workspace" hidden aria-label="算法演示工作台">
+    <aside id="sidebar">
+      <div class="brand">
+        <span class="brand-mark">λ</span>
+        <span class="brand-text">Visible Algo</span>
+      </div>
+      <div class="workspace-nav-actions">
+        <a class="workspace-action" href="#/archive" data-archive-action>档案库</a>
+        <button id="workspace-replay-intro" class="workspace-action" type="button" data-archive-action>重播引入</button>
+        <a class="workspace-action" href="#/settings">设置</a>
+      </div>
+      <nav id="nav" aria-label="算法导航"></nav>
+      <div class="sidebar-foot">
+        <span>C++算法模板源代码仓库：</span>
+        <a class="github-link" href="https://github.com/YOLUgargaring/Structive-CP-Algorithm-Snippets-cpp"
+          target="_blank" rel="noopener noreferrer" aria-label="打开 GitHub 源代码仓库" title="打开 GitHub 源代码仓库">
+          <svg class="github-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M12 .5A11.5 11.5 0 0 0 8.36 23c.58.11.79-.25.79-.56v-2.17c-3.23.7-3.91-1.56-3.91-1.56-.53-1.35-1.3-1.71-1.3-1.71-1.06-.72.08-.7.08-.7 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.72 1.27 3.39.97.1-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.75 0-1.27.45-2.31 1.19-3.12-.12-.29-.52-1.48.11-3.08 0 0 .97-.31 3.18 1.19a11.1 11.1 0 0 1 5.79 0c2.21-1.5 3.17-1.19 3.17-1.19.63 1.6.23 2.79.11 3.08.74.81 1.19 1.85 1.19 3.12 0 4.47-2.72 5.46-5.31 5.75.42.36.79 1.08.79 2.18v3.24c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/>
+          </svg>
+        </a>
+      </div>
+    </aside>
+
+    <main id="main">
+      <p id="archive-load-status" class="archive-load-status" role="status" aria-atomic="true"></p>
+      <div id="panel" class="panel">
+        <p class="placeholder">从左侧选择一个算法板块开始。</p>
+      </div>
+    </main>
+  </section>
+
+  <main id="settings" hidden aria-labelledby="settings-title">
+    <div class="settings-panel">
+      <h1 id="settings-title" tabindex="-1">设置</h1>
+      <div class="settings-option">
+        <div>
+          <label for="archive-experience">动画引入与文件交互</label>
+          <p id="archive-experience-help">开启后，从首页进入时会播放引入，并通过档案库选择演示。关闭后，从首页直接打开上次访问的算法。</p>
+        </div>
+        <input id="archive-experience" class="settings-switch" type="checkbox" role="switch" aria-describedby="archive-experience-help">
+      </div>
+      <section class="settings-themes" aria-labelledby="theme-title">
+        <h2 id="theme-title">网页主题</h2>
+        <div id="theme-choices" class="theme-choices" role="radiogroup" aria-labelledby="theme-title"></div>
+      </section>
+      <section class="settings-favorites" aria-labelledby="favorites-title">
+        <h2 id="favorites-title">算法收藏</h2>
+        <p id="favorites-empty">在算法演示页的标题右侧，点「收藏算法」添加快捷入口。</p>
+        <ul id="favorites-list" class="favorites-list" hidden></ul>
+      </section>
+      <p id="settings-storage-status" role="status" aria-atomic="true"></p>
+      <nav class="settings-actions" aria-label="离开设置">
+        <a id="settings-back" class="btn" href="#/fenwick">返回演示</a>
+        <a id="settings-archive" class="btn" href="#/archive" aria-live="polite">进入档案库</a>
+      </nav>
     </div>
   </main>
 
+  <template id="archive-template">
+    <div id="archive-view" hidden>
+      <svg class="svg-definitions" aria-hidden="true">
+        <defs>
+          <symbol id="va-mark" viewBox="0 0 116 66">
+            <g fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+              <path class="va-mark-v" pathLength="1" d="M 7 10 L 29 58 50 20"/>
+              <path class="va-mark-a" pathLength="1" d="M 54 58 L 82 6 109 58"/>
+              <path class="va-mark-bar" pathLength="1" d="M 65 40 H 99"/>
+            </g>
+            <g stroke="currentColor" stroke-width="1.5">
+              <circle class="va-mark-node va-mark-input" cx="7" cy="10" r="4.2"/>
+              <circle class="va-mark-node va-mark-state" cx="29" cy="58" r="4.2"/>
+              <circle class="va-mark-node va-mark-output" cx="82" cy="6" r="4.2"/>
+            </g>
+          </symbol>
+        </defs>
+      </svg>
+      <header class="terminal-header" hidden>
+        <a class="terminal-brand" href="#/archive" aria-label="Visible Algo 档案首页"><svg aria-hidden="true"><use href="#va-mark"/></svg><span><strong>VISIBLE ALGO</strong><small>ALGORITHM RESEARCH ARCHIVE</small></span></a>
+        <div class="header-path">INTERNAL DATABASE <span>/</span> 算法档案终端</div>
+        <div class="header-tools">
+          <span class="online"><i></i> SYSTEM ONLINE</span>
+          <button id="motion-toggle" class="tool-button" aria-pressed="false">动态 · 开</button>
+          <button id="replay-intro" class="tool-button" aria-label="重播引入" title="重播访问引入">↺ <span>重播引入</span></button>
+          <a class="tool-button archive-settings-link" href="#/settings">设置</a>
+        </div>
+      </header>
+
+      <section id="archive" hidden aria-label="算法档案库" data-scene-phase="enter">
+        <div class="archive-annotation"><span>RESEARCH / OBSERVE / UNDERSTAND</span><span>VA — ARCHIVE SYSTEM / 01</span></div>
+        <div class="archive-layout">
+          <div class="archive-visual">
+            <div class="scene-caption"><span>ARCHIVE ARRAY</span><span id="array-count">11 FILES AVAILABLE</span></div>
+            <div id="archive-scene" class="archive-scene" aria-label="算法文件阵列"></div>
+            <div class="scene-cross cross-one">+</div><div class="scene-cross cross-two">+</div>
+            <div class="scene-bottom"><span><i></i> <span id="scene-status">档案已就绪</span></span></div>
+          </div>
+          <div id="archive-guide" class="archive-guide" role="status">
+            <span class="archive-guide-line" aria-hidden="true"></span>
+            <span id="archive-guide-text">请选择算法档案</span>
+          </div>
+          <aside class="archive-console" aria-label="档案选择与章节导航">
+          <div class="archive-copy">
+            <div class="eyebrow"><span class="square"></span> ACCESS PERMISSION GRANTED</div>
+            <p class="section-no">SECTION <span id="section-number">01</span> <span class="fraction">/ <span id="section-total"></span></span></p>
+            <h1 id="chapter-title">数据结构</h1>
+            <div id="chapter-english" class="chapter-english">DATA STRUCTURES</div>
+            <p id="chapter-description" class="chapter-description"></p>
+            <div class="file-info"><div class="micro"><span id="selected-number" hidden></span><span id="selected-state" role="status">所选档案</span></div><h2 id="selected-name" tabindex="-1"></h2><p id="selected-summary" hidden></p><button id="enter-demo" class="access-button preview-enter" type="button" hidden disabled><span>进入演示页面</span><span class="access-arrow" aria-hidden="true">↗</span></button></div>
+            <button id="open-file" class="access-button"><span>访问算法档案<small>ACCESS FILE</small></span><span class="access-arrow">↗</span></button>
+            <div class="selection-controls"><button id="previous-file" aria-label="上一个算法">←</button><span id="file-position">01 / 11</span><button id="next-file" aria-label="下一个算法">→</button><span class="selection-hint">切换文件</span></div>
+          </div>
+          <div id="file-markers" class="file-markers" aria-label="选择算法文件"></div>
+          <div class="chapter-bar"><div class="chapter-heading"><div class="chapter-label">研究目录<small>DIRECTORY</small></div><div class="chapter-arrows"><button id="previous-chapter" aria-label="上一个章节">←</button><button id="next-chapter" aria-label="下一个章节">→</button></div></div><nav id="chapter-tabs" aria-label="切换算法章节"></nav><button id="filter-toggle" aria-expanded="false" aria-controls="file-filter" title="按名称筛选当前章节">⌕ <span>筛选文件</span></button></div>
+          </aside>
+          <button id="close-preview" class="preview-back" type="button" aria-label="返回文件阵列" hidden><span aria-hidden="true">←</span><span>返回阵列</span></button>
+        </div>
+        <section id="file-filter" class="file-filter" hidden aria-label="文件检索"><div class="filter-heading"><label for="file-search">检索当前章节</label><button id="filter-close" aria-label="关闭检索">×</button></div><input id="file-search" type="search" placeholder="输入算法名称或英文关键词…" autocomplete="off"><div id="filter-results"></div></section>
+        <footer class="archive-footer"><span>VISIBLE ALGO <span class="footer-divider">/</span> 让每一步计算，都清晰可见。</span><span id="database-count"></span><span>RHINE-INSPIRED INTERFACE · EXPERIMENT 01</span></footer>
+      </section>
+
+      <div id="intro" class="intro" role="dialog" aria-modal="true" aria-label="Visible Algo 访问引入" data-phase="request" hidden>
+        <div class="intro-surface" aria-hidden="true"></div>
+        <p id="intro-request" class="intro-request" aria-hidden="true">正在打开算法档案…</p>
+        <div id="intro-mark" class="intro-mark" aria-hidden="true" hidden>
+          <svg><use href="#va-mark"/></svg>
+          <span class="intro-wordmark">VISIBLE ALGO</span>
+        </div>
+        <div id="intro-instruction" class="intro-instruction" aria-hidden="true" hidden>
+          <span id="intro-typed"></span><span id="intro-caret" class="intro-caret"></span>
+        </div>
+        <div id="intro-corner-brand" class="intro-corner intro-corner-brand" aria-hidden="true">
+          <strong>VISIBLE ALGO</strong>
+          <span>算法档案终端</span>
+          <small>ALGORITHM TRACE</small>
+        </div>
+        <div id="intro-corner-source" class="intro-corner intro-corner-source" aria-hidden="true">结构化 C++ 模板库</div>
+        <div id="intro-scan" class="intro-scan" aria-hidden="true" hidden>
+          <div class="intro-scan-geometry">
+            <svg class="intro-scan-dials" viewBox="-120 -120 240 240">
+              <g id="intro-scan-outer" class="intro-scan-ring intro-scan-outer" opacity="0">
+                <path d="M -80 60 A 100 100 0 1 1 80 60"/>
+                <circle cx="80" cy="60" r="4.1"/>
+              </g>
+              <g id="intro-scan-inner" class="intro-scan-ring intro-scan-inner" opacity="0">
+                <path d="M 80 60 A 100 100 0 1 0 -80 60"/>
+                <circle cx="-80" cy="60" r="3.4"/>
+              </g>
+              <g id="intro-scan-core" class="intro-scan-ring intro-scan-core" opacity="0">
+                <path d="M -80 60 A 100 100 0 0 1 -80 -60 M 80 -60 A 100 100 0 0 1 80 60"/>
+                <circle cx="-80" cy="-60" r="4"/>
+                <circle cx="80" cy="60" r="4"/>
+              </g>
+              <circle id="intro-scan-dot" cx="0" cy="0" r="1.55" opacity="0"/>
+            </svg>
+          </div>
+          <p id="intro-scan-status" class="intro-scan-status"></p>
+        </div>
+        <div id="intro-welcome" class="intro-welcome" aria-hidden="true" hidden>
+          <div class="intro-welcome-flash">欢迎访问</div>
+          <p class="intro-welcome-title">欢迎访问</p>
+          <p class="intro-welcome-strip">Visible Algo</p>
+          <svg class="intro-welcome-mark" viewBox="0 0 116 66"><use href="#va-mark"/></svg>
+          <p class="intro-welcome-caption">算法档案库</p>
+        </div>
+        <p id="intro-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+        <div class="intro-controls">
+          <div class="intro-progress" aria-hidden="true">
+            <span id="intro-percent">00%</span>
+            <span class="intro-progress-track"><i id="intro-progress-bar"></i></span>
+          </div>
+          <button id="skip-intro" class="skip-intro" type="button">跳过引入 <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+      <div id="transition-wash" class="transition-wash" aria-hidden="true"></div>
+    </div>
+  </template>
+
   <!-- C++ 代码查看弹窗 -->
-  <div id="code-modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div id="code-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="code-title">
     <div class="modal-backdrop" data-close></div>
     <div class="modal-body">
       <div class="modal-header">
