@@ -37,7 +37,7 @@ function renderMax(snap, stage) {
     for (let c = 0; c <= H; c++) drawCell(stage, xs[c], 92, 78, 34, b[c], "query", `2^${H - c}`);
   } else if (cur) {
     const b = bin(cur.x);
-    for (let c = 0; c <= H; c++) drawCell(stage, xs[c], 92, 78, 34, b[c], c === cur.bit ? "active" : "dim", `2^${H - c}`);
+    for (let c = 0; c <= H; c++) drawCell(stage, xs[c], 92, 78, 34, b[c], H - c === cur.bit ? "active" : "dim", `2^${H - c}`);
   }
 }
 function* runMax(v) {
@@ -92,7 +92,7 @@ function renderRange(snap, stage) {
     },
     (c) => (d[H - c] !== 0 ? `pos=${pos[H - c]}` : null));
   if (res != null) { const b = bin(res); for (let c = 0; c <= H; c++) drawCell(stage, xs[c], 92, 78, 34, b[c], "query", `2^${H - c}`); }
-  else if (cur) { const b = bin(cur.x); for (let c = 0; c <= H; c++) drawCell(stage, xs[c], 92, 78, 34, b[c], c === cur.bit ? "active" : "dim", `2^${H - c}`); }
+  else if (cur) { const b = bin(cur.x); for (let c = 0; c <= H; c++) drawCell(stage, xs[c], 92, 78, 34, b[c], H - c === cur.bit ? "active" : "dim", `2^${H - c}`); }
 }
 function* runRange(v) {
   const { nums, queries } = v;
@@ -145,9 +145,15 @@ function parseRange(raw) {
 function renderKth(snap, stage) {
   stage.clear();
   stage.setHeight(380);
-  const { d, cnt, roles, k } = snap;
-  stage.caption("线性基（rebuild 后压缩为 cnt 个基向量）：d[0..cnt-1]");
-  const xs = slotRow(stage, 210, cnt, (c) => bin(d[c]), (c) => `d[${c}]`, (c) => roles[c] || "base");
+  const { d, cnt, roles, k, phase } = snap;
+  const compressed = ["compressed", "query", "complete"].includes(phase);
+  stage.caption(compressed
+    ? `线性基已压缩：秩 cnt=${cnt}，${cnt ? `d[0..${cnt - 1}] 按最高位递增` : "没有非零基向量"}`
+    : `线性基·${phase === "rebuild" ? "rebuild 消去低位" : "插入消元"}：d[i] 仍按最高位 i 存储，∅ = 空`);
+  const xs = slotRow(stage, 210, compressed ? cnt : H + 1,
+    (c) => { const value = d[compressed ? c : H - c]; return value === 0 ? "∅" : bin(value); },
+    (c) => compressed ? `d[${c}]` : `bit ${H - c}`,
+    (c) => roles[compressed ? c : H - c] || "base");
   if (k != null) {
     for (let c = 0; c < cnt; c++) {
       const bit = (k.adjusted >> c) & 1;
@@ -160,7 +166,8 @@ function* runKth(v) {
   const n = nums.length;
   const d = new Array(H + 1).fill(0);
   let cnt = 0;
-  const mk = (note, roles = {}, k = null, done = false, result = null) => ({ H, d: d.slice(), cnt, roles, k, note, done, result });
+  let phase = "insert";
+  const mk = (note, roles = {}, k = null, done = false, result = null) => ({ H, d: d.slice(), cnt, roles, k, phase, note, done, result });
 
   yield mk(`插入 ${nums.join(", ")}，并统计秩 cnt。`, {});
   for (const x of nums) {
@@ -172,6 +179,7 @@ function* runKth(v) {
     }
   }
   // rebuild
+  phase = "rebuild";
   yield mk(`rebuild：对每个 d[i]，用低位基向量消掉它的低位 1（三角化）。`, {});
   for (let i = 0; i <= H; i++) {
     for (let j = i - 1; j >= 0; j--) {
@@ -182,8 +190,10 @@ function* runKth(v) {
   for (let i = 0; i <= H; i++) {
     if (d[i]) { [d[id], d[i]] = [d[i], d[id]]; id++; }
   }
-  yield mk(`压缩：把非零基向量移到 d[0..${cnt - 1}]。`, {});
+  phase = "compressed";
+  yield mk(cnt ? `压缩：把非零基向量移到 d[0..${cnt - 1}]。` : "压缩完成：没有非零基向量，秩为 0；非空子序列只能异或得到 0。", {});
   // queries
+  phase = "query";
   const results = [];
   for (const kk of queries) {
     const canZero = cnt < n;
@@ -198,6 +208,7 @@ function* runKth(v) {
     results.push(`第${kk}小 = ${res}`);
     yield mk(`第 ${kk} 小异或和 = ${res}`, {}, { k: kk, adjusted: adj, canZero });
   }
+  phase = "complete";
   yield mk("完成。", {}, null, true, results.join("\n"));
 }
 function parseKth(raw) {
@@ -223,13 +234,13 @@ export default {
 <ul>
 <li><b>insert(x)</b>：高位到低位消元——位为 $1$ 且 $d[i]$ 为空则存入，否则令 $x\\leftarrow x⊕d[i]$。</li>
 <li><b>insert(x,id) 带时间戳</b>：额外记录 $pos[i]$（该基向量来自的最晚位置）；若 $pos[i]$ 更早则交换，从而 queryMax($L$) 只用 $pos[i]≥L$ 的基向量，即可回答「后缀区间」的最大异或。</li>
-<li><b>rebuild + queryKth</b>：rebuild 先三角化再压缩，使 $d[0..cnt-1]$ 为最简基；第 $k$ 小由 $k$ 的二进制位决定对哪些 $d[i]$ 取异或。</li>
+<li><b>rebuild + queryKth</b>：rebuild 先消去各基向量的低位主元，再按最高位递增压缩到 $d[0..cnt-1]$，按编号的二进制位选择基向量即可依数值顺序枚举不同结果。本模块统计<b>非空子序列的不同异或值</b>：若 $cnt&lt;n$，存在非空选择异或为 $0$，第 $k$ 小使用编号 $k-1$；否则排除仅空集产生的 $0$，使用编号 $k$。</li>
 </ul>`,
   problems: [
     { name: "洛谷 P3812 · 子序列最大异或和", url: "https://www.luogu.com.cn/problem/P3812", tpl: true },
-    { name: "Codeforces CF1100F · 区间子序列最大异或和（带时间戳）", url: "https://codeforces.com/problemset/problem/1100/F", tpl: true },
-    { name: "Codeforces CF959F · 前缀子序列异或和为 x 的方案数", url: "https://codeforces.com/problemset/problem/959/F", tpl: true },
-    { name: "HDU 3949 · 子序列异或第 K 小", url: "https://vjudge.net/problem/HDU-3949", tpl: true },
+    { name: "Codeforces CF1100F · Ivan and Burgers", url: "https://codeforces.com/problemset/problem/1100/F", tpl: false, desc: "源码注释应用：按右端点离线建立带时间戳线性基；网页区间模式固定当前前缀，只演示给定左端点的查询。" },
+    { name: "Codeforces CF959F · Mahmoud and Ehab and yet another xor task", url: "https://codeforces.com/problemset/problem/959/F", tpl: false, desc: "源码注释应用：先判断目标能否表示，再由已插入数个数减秩计算方案数；网页未演示方案数接口。" },
+    { name: "HDU 3949 · XOR", url: "https://vjudge.net/problem/HDU-3949", tpl: false, desc: "源码注释应用：rebuild 后查询非空子序列的不同异或值第 k 小；线性相关时包含 0，与网页第 k 小模式口径一致。" },
   ],
   recommended: [],
 
@@ -259,7 +270,7 @@ export default {
         { type: "textarea", id: "nums", label: "待插入的数（空格/换行分隔）", rows: 3, value: "3 5 7", placeholder: "3 5 7" },
         { type: "textarea", id: "queries", label: "查询 k（每行一个正整数）", rows: 3, value: "1\n3", placeholder: "1" },
       ],
-      boundsNote: `本可视化用 ${H + 1} 位（值域 0~${MAXV}，原模板 64 位）；k 需为正整数，超出可表示范围返回 -1。`,
+      boundsNote: `本可视化用 ${H + 1} 位（值域 0~${MAXV}，原模板 64 位）；查询非空子序列的不同异或值的第 k 小，线性相关时包含 0；k 需为正整数，超出范围返回 -1。`,
       parse: parseKth, run: runKth, render: renderKth,
       randomExample() { const c = 3 + Math.floor(Math.random() * 3); const nums = Array.from({ length: c }, () => Math.floor(Math.random() * (MAXV + 1))); return { nums: nums.join(" "), queries: "1" }; },
     },

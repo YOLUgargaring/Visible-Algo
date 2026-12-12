@@ -3,8 +3,8 @@
 //   用可持久化线段树做「路径复制」——单点修改时只克隆根到叶路径上的 O(log n) 个节点，
 //   其余子树与旧版本共享；新版本 = 新根 + 克隆路径。copyFrom 为 O(1)（复用根）。
 
-import { Stage, el, drawCell, drawChipRow } from "../core/scenes.js";
-import { layoutPersist } from "../core/seg.js";
+import { drawArray, drawChipRow, drawWrappedText } from "../core/scenes.js";
+import { PersistentValues, drawPersistentPair } from "../core/persistent.js";
 
 const MAX_N = 10;
 const MAX_ABS = 1_000_000;
@@ -34,7 +34,7 @@ export default {
 
   problems: [
     { name: "洛谷 P3919 · 可持久化数组", url: "https://www.luogu.com.cn/problem/P3919", tpl: true },
-    { name: "AtCoder ABC453-G · 历史版本区间和", url: "https://atcoder.jp/contests/abc453/tasks/abc453_g", tpl: true },
+    { name: "AtCoder ABC453 G · Copy Query", url: "https://atcoder.jp/contests/abc453/tasks/abc453_g", tpl: false, desc: "源码注释应用：多数组根复制、单点修改和区间和；复用持久化节点池，但需为每个数组维护当前版本根并适配原题输入。" },
   ],
   recommended: [],
 
@@ -95,115 +95,73 @@ export default {
     return { n, a: a.join(" "), ops: ops.join("\n") };
   },
 
+  teachingExample() {
+    return { n: 6, a: "3 1 4 1 5 9", ops: "u 0 3 10\ns 1 2 5\nq 0 3\nc 1\nu 0 6 -2\ns 3 1 6\ns 2 1 6" };
+  },
+
   render(snap, stage) {
     stage.clear();
     stage.setWidth(960);
-    stage.setHeight(430);
-    const { n, nodes, roots, arrays, curVer } = snap;
-    // 版本 chips
+    stage.setHeight(460);
+    stage.ensureWidth(snap.n * 94 + 56);
+    const { n, nodes, roots, arrays, curVer, compareVer, draftRoot, event, freshFrom } = snap;
     const chipLayout = drawChipRow(stage, { items: roots, active: (_item, v) => v === curVer });
-    const contentY = 46 + Math.max(0, chipLayout.height - 22) + 10;
-    // 当前版本数组
-    const arr = arrays[curVer];
-    const cellW = Math.min(44, (stage.w - 60 - (n - 1) * 8) / n);
-    const totalW = n * cellW + (n - 1) * 8;
-    const x0 = (stage.w - totalW) / 2;
-    for (let i = 1; i <= n; i++) drawCell(stage, x0 + (i - 1) * (cellW + 8), contentY, cellW, 30, arr[i], "dim", `[${i}]`);
-
-    // 当前版本树
-    const layout = layoutPersist(roots[curVer], nodes, n, contentY + 84);
-    const { X, Y, SEG } = layout;
-    stage.ensureSize(layout.requiredWidth, layout.requiredHeight);
-    for (const [idx, [l, r]] of SEG) {
-      if (l === r) continue;
-      for (const c of [nodes[idx].left, nodes[idx].right]) {
-        if (c && SEG.has(c)) el("line", { x1: X.get(idx), y1: Y.get(idx) + 20, x2: X.get(c), y2: Y.get(c) - 20, stroke: "#cbd5e1", "stroke-width": 1.4 }, stage.root);
-      }
-    }
-    for (const [idx, [l, r]] of SEG) {
-      const isNew = curVer > 0 && nodes[idx].ver === curVer;
-      const role = isNew ? "update" : "base";
-      const c = { base: "#ffffff", update: "#dcfce7" }[role];
-      const stroke = isNew ? "#16a34a" : "#cbd5e1";
-      const x = X.get(idx), y = Y.get(idx), w = 54, h = 40;
-      el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 7, fill: c, stroke, "stroke-width": 1.6 }, stage.root);
-      el("text", { x, y: y - 7, "text-anchor": "middle", fill: "#64748b", "font-size": 10 }, stage.root).textContent = `[${l},${r}]`;
-      el("text", { x, y: y + 8, "text-anchor": "middle", fill: "#1f2937", "font-size": 11.5, "font-weight": 600 }, stage.root).textContent = nodes[idx].value;
-      if (isNew) el("text", { x, y: y - h / 2 - 4, "text-anchor": "middle", fill: "#16a34a", "font-size": 9 }, stage.root).textContent = "新建";
-    }
+    const contentY = 42 + chipLayout.height;
+    drawArray(stage, { y: contentY, values: arrays[curVer].slice(1), cellW: 56, sub: (_v, i) => `[${i + 1}]` });
+    const bottom = drawPersistentPair(stage, { n, nodes, leftRoot: roots[compareVer], rightRoot: draftRoot ?? roots[curVer],
+      y: contentY + 116, leftLabel: `v${compareVer}`, rightLabel: draftRoot == null ? `v${curVer}` : `草稿 v${roots.length}（未提交）`,
+      active: event.node ? [event.node] : [], pending: event.pending || [], freshFrom });
+    const info = drawWrappedText(stage, draftRoot == null
+      ? "上方数组属于已提交版本。内部节点存区间和；查询从版本根实际遍历，完全覆盖的区间直接累计。"
+      : "逐层复制并改接一侧指针，另一侧 #编号不变即共享；标记“待回溯”的祖先尚未完成区间和汇总。旧版本保持不变。",
+    28, bottom + 24, { maxWidth: stage.w - 56 });
+    stage.ensureHeight(bottom + info.height + 40);
   },
 
   *run(v) {
     const { n, a, ops } = v;
-    const nodes = [{ left: 0, right: 0, value: 0, ver: -1 }]; // 0 号哨兵
-    const roots = [], arrays = [];
-
-    function newNode(left, right, value, ver) { nodes.push({ left, right, value, ver }); return nodes.length - 1; }
-    function cloneNode(pre) { nodes.push({ ...nodes[pre] }); return nodes.length - 1; }
-
-    function build(l, r) {
-      if (l === r) return newNode(0, 0, a[l], 0);
-      const md = (l + r) >> 1;
-      const left = build(l, md), right = build(md + 1, r);
-      return newNode(left, right, nodes[left].value + nodes[right].value, 0);
-    }
-    function leafValues(rootIdx) {
-      const out = new Array(n + 1);
-      (function dfs(idx, l, r) {
-        if (l === r) { out[l] = nodes[idx].value; return; }
-        const md = (l + r) >> 1;
-        dfs(nodes[idx].left, l, md); dfs(nodes[idx].right, md + 1, r);
-      })(rootIdx, 1, n);
-      return out;
-    }
-    function update(preIdx, l, r, pos, value, ver) {
-      const idx = cloneNode(preIdx);
-      nodes[idx].ver = ver;
-      if (l === r) { nodes[idx].value = value; return idx; }
-      const md = (l + r) >> 1;
-      if (pos <= md) nodes[idx].left = update(nodes[preIdx].left, l, md, pos, value, ver);
-      else nodes[idx].right = update(nodes[preIdx].right, md + 1, r, pos, value, ver);
-      nodes[idx].value = nodes[nodes[idx].left].value + nodes[nodes[idx].right].value;
-      return idx;
-    }
-
-    const mk = (note, curVer, done = false, result = null) => ({
-      n, nodes: nodes.map((x) => ({ ...x })), roots: roots.slice(), arrays: arrays.slice(), curVer, note, done, result,
+    const tree = new PersistentValues(a), nodes = tree.nodes;
+    const roots = [tree.root], arrays = [tree.leaves(tree.root)];
+    let curVer = 0, compareVer = 0, draftRoot = null, freshFrom = null;
+    const mk = (phase, note, event = {}, done = false, result = null) => ({
+      n, nodes: nodes.map((x) => ({ ...x })), roots: roots.slice(), arrays: arrays.map((x) => x.slice()),
+      curVer, compareVer, draftRoot, freshFrom, event: structuredClone(event), phase, note, done, result,
     });
-
-    roots.push(build(1, n));
-    arrays.push(a.slice());
-    yield mk("构建版本 0：初始数组建成整棵线段树（叶子存值、内部存区间和）。", 0);
-
+    yield mk("build", "版本 0 建成：叶子存值、内部存区间和；每个版本只保存一个根指针。");
     const results = [];
     for (let k = 0; k < ops.length; k++) {
       const op = ops[k];
       if (op.t === "update") {
-        const newRoot = update(roots[op.ver], 1, n, op.pos, op.val, roots.length);
-        roots.push(newRoot);
-        arrays.push(leafValues(newRoot));
-        yield mk(`操作 ${k + 1}：从版本 v${op.ver} 把位置 ${op.pos} 改为 ${op.val}，路径复制 O(log n) 个节点（绿色=新建），生成版本 v${roots.length - 1}。`, roots.length - 1);
+        compareVer = curVer = op.ver; freshFrom = nodes.length;
+        const writer = tree.write(roots[op.ver], op.pos, op.val, roots.length);
+        for (const e of writer) {
+          draftRoot = e.root;
+          yield mk(`update-${e.kind}`, e.kind === "clone" ? `复制 #${e.old} → #${e.node}，${e.l === e.r ? "已经到达目标叶子，接下来写入新值" : `只改通向位置 ${op.pos} 的分支，另一侧仍共享`}。`
+            : e.kind === "write" ? `到达叶子 [${op.pos}]：${e.before} → ${op.val}。`
+              : `回溯 #${e.node}：重新汇总左右孩子的区间和。`, e);
+        }
+        roots.push(draftRoot); arrays.push(tree.leaves(draftRoot)); curVer = roots.length - 1; draftRoot = null;
+        yield mk("update-commit", `操作 ${k + 1}：提交 v${curVer}；只新建 ${nodes.length - freshFrom} 个路径节点，v${op.ver} 未改变。`, { from: op.ver, pos: op.pos });
       } else if (op.t === "copy") {
+        compareVer = op.ver; freshFrom = nodes.length;
         roots.push(roots[op.ver]);
         arrays.push(arrays[op.ver].slice());
-        yield mk(`操作 ${k + 1}：复制版本 v${op.ver}（O(1)，新根直接指向旧根），生成版本 v${roots.length - 1}。`, roots.length - 1);
-      } else if (op.t === "query") {
-        const val = arrays[op.ver][op.pos];
-        results.push(`query(v${op.ver}, ${op.pos}) = ${val}`);
-        yield mk(`操作 ${k + 1}：查询版本 v${op.ver} 的位置 ${op.pos} = ${val}。`, op.ver);
-      } else if (op.t === "sum") {
-        const rootIdx = roots[op.ver];
-        let sum = 0;
-        (function dfs(idx, l, r) {
-          if (op.r < l || op.l > r) return;
-          if (op.l <= l && r <= op.r) { sum += nodes[idx].value; return; }
-          const md = (l + r) >> 1;
-          dfs(nodes[idx].left, l, md); dfs(nodes[idx].right, md + 1, r);
-        })(rootIdx, 1, n);
-        results.push(`sum(v${op.ver}, ${op.l}..${op.r}) = ${sum}`);
-        yield mk(`操作 ${k + 1}：查询版本 v${op.ver} 的区间 [${op.l},${op.r}] 和 = ${sum}。`, op.ver);
+        curVer = roots.length - 1;
+        yield mk("copy", `操作 ${k + 1}：v${curVer} 与 v${op.ver} 复用同一个根 #${roots[curVer]}，没有新建节点。`);
+      } else {
+        compareVer = curVer = op.ver; freshFrom = null;
+        let answer = 0;
+        const l = op.t === "query" ? op.pos : op.l, r = op.t === "query" ? op.pos : op.r;
+        for (const e of tree.read(roots[curVer], l, r)) {
+          answer = e.total;
+          yield mk(`query-${e.kind}`, e.kind === "visit" ? `从 v${curVer} 的根向下：访问 #${e.node} [${e.l},${e.r}]。`
+            : `完整覆盖 [${e.l},${e.r}]：读取 ${e.value}，累计答案 = ${e.total}。`, e);
+        }
+        results.push(op.t === "query" ? `query(v${curVer}, ${op.pos}) = ${answer}` : `sum(v${curVer}, ${l}..${r}) = ${answer}`);
+        yield mk("query-result", `操作 ${k + 1}：查询结果 = ${answer}，未分配新节点。`, { answer });
       }
     }
-    yield mk("全部操作完成。", roots.length - 1, true, results.join("\n"));
+    curVer = roots.length - 1; compareVer = curVer; freshFrom = null;
+    yield mk("complete", "全部操作完成；历史版本的根和可达节点均保持不变。", {}, true, results.join("\n"));
   },
 };

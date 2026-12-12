@@ -31,7 +31,9 @@ export default {
   ],
 
   problems: [
-    { name: "洛谷 P1967 · 货车运输（瓶颈路径）", url: "https://www.luogu.com.cn/problem/P1967", tpl: true },
+    { name: "洛谷 P1967 · 货车运输", url: "https://www.luogu.com.cn/problem/P1967", tpl: true, desc: "源码 solve 的原题；降序构造，查询路径最小边权的最大值，与当前演示方向一致。" },
+    { name: "洛谷 P2245 · 星际导航", url: "https://www.luogu.com.cn/problem/P2245", tpl: false, desc: "源码注释应用：改为升序构造，查询路径最大边权的最小值；当前网页只演示降序瓶颈。" },
+    { name: "Codeforces CF1706E · Qpwoeirut and Vertices", url: "https://codeforces.com/problemset/problem/1706/E", tpl: false, desc: "源码注释应用：以边编号升序构造，求区间顶点连通所需的最小边前缀；还需 LCA 与区间 RMQ，当前网页未演示。" },
   ],
   recommended: [],
 

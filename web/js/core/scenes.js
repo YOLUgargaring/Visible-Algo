@@ -78,10 +78,50 @@ export function drawArc(stage, x1, y1, x2, y2, { color = "#94a3b8", width = 1.6,
   }, stage.root);
 }
 
+function curveUnit(x, y, fallbackX = 0, fallbackY = 0) {
+  const length = Math.hypot(x, y);
+  if (length >= 1e-9) return [x / length, y / length];
+  const fallbackLength = Math.hypot(fallbackX, fallbackY);
+  return fallbackLength >= 1e-9 ? [fallbackX / fallbackLength, fallbackY / fallbackLength] : [1, 0];
+}
+
+function curveClamp(value, lower, upper) {
+  const lo = Math.min(lower, upper), hi = Math.max(lower, upper);
+  return Math.max(lo, Math.min(hi, value));
+}
+
+/** 绘制一条裁剪到节点边界的二次贝塞尔曲线箭头，适合 suffix link/fail 等辅助指针。 */
+export function drawCurvedArrow(stage, x1, y1, x2, y2, {
+  color = "#f59e0b", width = 1.5, dash = "4 4", markerEnd = "url(#fail-arrow)",
+  opacity = 0.82, nodeR = 16, bend = null, side = 1, pad = 24,
+} = {}) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return;
+
+  const ux = dx / length, uy = dy / length;
+  const px = -uy, py = ux;
+  const requestedBend = Number.isFinite(bend) ? Math.abs(bend) : Math.max(24, Math.min(72, length * 0.28));
+  const direction = side < 0 ? -1 : 1;
+  const midX = (x1 + x2) / 2, midY = (y1 + y2) / 2;
+  const safePad = Math.max(4, Math.min(pad, stage.w / 3, stage.h / 3));
+  const controlX = curveClamp(midX + px * requestedBend * direction, safePad, stage.w - safePad);
+  const controlY = curveClamp(midY + py * requestedBend * direction, safePad, stage.h - safePad);
+  const [startUx, startUy] = curveUnit(controlX - x1, controlY - y1, ux, uy);
+  const [endUx, endUy] = curveUnit(x2 - controlX, y2 - controlY, ux, uy);
+  const startX = x1 + startUx * nodeR, startY = y1 + startUy * nodeR;
+  const endX = x2 - endUx * nodeR, endY = y2 - endUy * nodeR;
+  const d = "M " + startX + " " + startY + " Q " + controlX + " " + controlY + " " + endX + " " + endY;
+  el("path", {
+    d, fill: "none", stroke: color, "stroke-width": width,
+    "stroke-dasharray": dash, "marker-end": markerEnd, opacity,
+  }, stage.root);
+}
+
 /** 按近似字符宽度切分文本，供面板布局和 SVG 绘制共同使用。 */
-export function wrapText(text, { maxWidth = 860, baseSize = 11 } = {}) {
+export function wrapText(text, { maxWidth = 860, baseSize = 11, conservative = false } = {}) {
   const value = String(text ?? "");
-  const maxUnits = Math.max(1, maxWidth / (baseSize * 0.72));
+  const maxUnits = Math.max(1, maxWidth / (baseSize * (conservative ? 1 : 0.72)));
   const lines = [];
   let line = "", units = 0;
   const flush = () => { if (line || !lines.length) lines.push(line); line = ""; units = 0; };
@@ -98,11 +138,12 @@ export function wrapText(text, { maxWidth = 860, baseSize = 11 } = {}) {
 
 /** 在舞台中绘制可换行文本，返回实际占用高度。 */
 export function drawWrappedText(stage, text, x, y, {
-  maxWidth = 860, baseSize = 11, lineHeight = 16, fill = "#64748b", weight = 400,
+  maxWidth = 860, baseSize = 11, lineHeight = 16, fill = "#64748b", weight = 400, conservative = false,
 } = {}) {
-  const lines = wrapText(text, { maxWidth, baseSize });
+  const lines = wrapText(text, { maxWidth, baseSize, conservative });
   lines.forEach((item, i) => {
-    el("text", { x, y: y + i * lineHeight, fill, "font-size": baseSize, "font-weight": weight }, stage.root).textContent = item;
+    const fitted = conservative ? fitText(item, maxWidth, { baseSize, pad: 2, compressAt: 1 }) : null;
+    el("text", { x, y: y + i * lineHeight, fill, "font-size": baseSize, "font-weight": weight, ...(fitted?.attrs || {}) }, stage.root).textContent = item;
   });
   return { lines, height: lines.length * lineHeight };
 }

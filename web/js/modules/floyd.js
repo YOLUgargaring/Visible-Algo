@@ -82,7 +82,7 @@ export default {
     stage.setHeight(460);
     const { n, pos, edges, dis, nxt, roles } = snap;
     // 图（左）
-    renderGraph(stage, { n, pos, edges, directed: false });
+    renderGraph(stage, { n, pos, edges, directed: false }, { labelBounds: { top: 52, right: 400, bottom: 420 } });
     el("text", { x: 200, y: 30, "text-anchor": "middle", fill: "#64748b", "font-size": 12, "font-weight": 600 }, stage.root).textContent = "图";
     // 距离矩阵（右上）
     drawMatrix(stage, 440, 46, "距离矩阵 dis", dis, (v) => (v === INF ? "∞" : v), (i, j) => roles[`dis,${i},${j}`] || "base", "∞ = 不可达");

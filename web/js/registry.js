@@ -10,13 +10,16 @@ import persistentArray from "./modules/persistent-array.js";
 import persistentKth from "./modules/persistent-kth.js";
 import persistentDsu from "./modules/persistent-dsu.js";
 import segBeats from "./modules/seg-beats.js";
+import sqrtDecomposition from "./modules/sqrt-decomposition.js";
 import dsu from "./modules/dsu.js";
 import dijkstra from "./modules/dijkstra.js";
 import floyd from "./modules/floyd.js";
 import spfa from "./modules/spfa.js";
 import mst from "./modules/mst.js";
 import lca from "./modules/lca.js";
+import heavyLight from "./modules/heavy-light.js";
 import cutPoint from "./modules/cut-point.js";
+import bridge from "./modules/bridge.js";
 import centroid from "./modules/centroid.js";
 import scc from "./modules/scc.js";
 import krt from "./modules/krt.js";
@@ -34,23 +37,37 @@ import trie from "./modules/trie.js";
 import ac from "./modules/ac.js";
 import sam from "./modules/sam.js";
 import suffixArray from "./modules/suffix-array.js";
+import kmp from "./modules/kmp.js";
+import zFunction from "./modules/z-function.js";
+import stringHash from "./modules/string-hash.js";
+import manacher from "./modules/manacher.js";
+import odt from "./modules/odt.js";
+import convexHull from "./modules/convex-hull.js";
+import scanlineArea from "./modules/scanline-area.js";
+import heuristicMerge from "./modules/heuristic-merge.js";
+import segmentMerge from "./modules/segment-merge.js";
+import moNormal from "./modules/mo-normal.js";
+import moModifiable from "./modules/mo-modifiable.js";
 
 /** 已实现的板块（随进度增长） */
-export const MODULES = [fenwick, stTable, segMax, xorTrie, segLazy, xorBasis, persistentArray, persistentKth, persistentDsu, segBeats, dsu, dijkstra, floyd, spfa, mst, lca, cutPoint, centroid, scc, krt, bipartite, sieve, comb, matpow, gauss, crt, excrt, bigint, lucas, exlucas, trie, ac, sam, suffixArray];
+export const MODULES = [fenwick, stTable, segMax, xorTrie, segLazy, xorBasis, persistentArray, persistentKth, persistentDsu, segBeats, segmentMerge, odt, sqrtDecomposition, dsu, dijkstra, floyd, spfa, mst, lca, heavyLight, scc, cutPoint, bridge, centroid, heuristicMerge, krt, bipartite, sieve, comb, matpow, gauss, crt, excrt, bigint, lucas, exlucas, trie, ac, sam, suffixArray, kmp, zFunction, stringHash, manacher, convexHull, scanlineArea, moNormal, moModifiable];
 
 /** 全量板块目录：id 与模块保持一致 */
 export const TAXONOMY = {
   "数据结构": [
+    { id: "odt", name: "珂朵莉树·颜色段均摊" },
     { id: "fenwick", name: "树状数组" },
     { id: "seg-max", name: "线段树·区间最值" },
     { id: "seg-lazy", name: "线段树·懒标记" },
     { id: "seg-beats", name: "吉司机线段树" },
+    { id: "segment-merge", name: "线段树合并" },
     { id: "st-table", name: "ST表" },
     { id: "xor-trie", name: "01字典树" },
     { id: "xor-basis", name: "线性基" },
     { id: "persistent-array", name: "可持久化数组" },
     { id: "persistent-kth", name: "主席树·区间kth" },
     { id: "persistent-dsu", name: "可持久化并查集" },
+    { id: "sqrt-decomposition", name: "数列分块" },
   ],
   "图论": [
     { id: "dsu", name: "并查集" },
@@ -59,9 +76,12 @@ export const TAXONOMY = {
     { id: "floyd", name: "最短路·Floyd" },
     { id: "mst", name: "最小生成树" },
     { id: "lca", name: "LCA" },
-    { id: "cut-point", name: "割点" },
+    { id: "heavy-light", name: "树链剖分-重链剖分" },
+    { id: "scc", name: "Tarjan-SCC缩点" },
+    { id: "cut-point", name: "Tarjan-割点/点双连通分量/圆方树" },
+    { id: "bridge", name: "Tarjan-割边与边双连通分量" },
     { id: "centroid", name: "树的重心" },
-    { id: "scc", name: "SCC缩点+DAG DP" },
+    { id: "heuristic-merge", name: "树上启发式合并" },
     { id: "krt", name: "Kruskal重构树" },
     { id: "bipartite", name: "二分图匹配" },
   ],
@@ -81,6 +101,18 @@ export const TAXONOMY = {
     { id: "ac", name: "AC自动机" },
     { id: "sam", name: "后缀自动机" },
     { id: "suffix-array", name: "后缀数组" },
+    { id: "kmp", name: "前缀函数-KMP" },
+    { id: "z-function", name: "Z函数-扩展KMP" },
+    { id: "string-hash", name: "字符串哈希" },
+    { id: "manacher", name: "Manacher算法" },
+  ],
+  "计算几何": [
+    { id: "convex-hull", name: "二维凸包·Andrew" },
+    { id: "scanline-area", name: "扫描线-矩形面积并" },
+  ],
+  "杂项": [
+    { id: "mo-normal", name: "普通莫队" },
+    { id: "mo-modifiable", name: "带修莫队" },
   ],
 };
 

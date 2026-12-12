@@ -56,19 +56,19 @@ function dagLayout(count, dagEdges) {
 
 export default {
   id: "scc",
-  name: "SCC缩点+DAG DP",
+  name: "Tarjan-SCC缩点",
   category: "图论",
   codeFile: "图论/缩点-SCC重构图+DAGDP求解图上路径点权和最值问题.cpp",
 
-  summary: "Tarjan 求强连通分量，缩点成 DAG 后拓扑 DP 求最大路径点权和。",
+  summary: "非负点权有向图：Tarjan 求强连通分量，缩点成 DAG 后拓扑 DP 求最大路径点权和。",
 
-  principle: `强连通分量（SCC）：分量内任意两点互相可达。缩点后原图变成有向无环图（DAG）。
+  principle: `强连通分量（SCC）：分量内任意两点互相可达。缩点后原图变成有向无环图（DAG）。本模块采用 P3387 的模型：点权非负，可重复经过点和边，但每个点的权值只计一次，起点和终点任意。强连通性允许在分量内走遍所有点，非负性保证收集全部点权不会更差，因此可以用分量点权和代替整个 SCC；不能直接推广到任意负点权。
 <ul>
 <li><b>Tarjan</b>：DFS 求 $dfn/low$，$dfn[u]=low[u]$ 时弹栈得到一个 SCC；同一 SCC 缩成一个点，点权为内部点权和。</li>
 <li><b>重构图</b>：不同 SCC 之间的边保留（重复边不影响 DP 正确性）。</li>
-<li><b>DAG 拓扑 DP</b>：$dp[v]=sccw[v]+\\max(dp[前驱])$，最终答案为 $\\max dp$。</li>
+<li><b>DAG 拓扑 DP</b>：$dp[v]=sccw[v]+\\max(\\{0\\}\\cup\\{dp[u]\\mid u\\to v\\})$，其中 $0$ 表示从本分量开始；初始化 $dp[v]=sccw[v]$，按拓扑顺序松弛，最终答案为 $\\max_v dp[v]$。</li>
 </ul>`,
-  boundsNote: `n：1 ≤ n ≤ ${MAX_N}；点权 w[i]：|w[i]| ≤ 100；边：每行 <code>u v</code>（有向），边数 ≤ 20。`,
+  boundsNote: `n：1 ≤ n ≤ ${MAX_N}；非负整数点权：0 ≤ w[i] ≤ 100；允许重复经过点/边，但每点权只计一次；边：每行 <code>u v</code>（有向），边数 ≤ 20。`,
 
   inputs: [
     { type: "number", id: "n", label: "节点数 n", min: 1, max: MAX_N, value: 4 },
@@ -85,7 +85,7 @@ export default {
     const n = Number(raw.n);
     if (!Number.isInteger(n) || n < 1 || n > MAX_N) return { ok: false, error: `n 必须是 1~${MAX_N} 的整数。` };
     const wt = String(raw.w || "").trim().split(/\s+/).filter(Boolean).map(Number);
-    if (wt.length !== n || wt.some((value) => !Number.isSafeInteger(value) || Math.abs(value) > 100)) return { ok: false, error: `需给 ${n} 个整数点权，且绝对值不超过 100（当前 ${wt.length} 个）。` };
+    if (wt.length !== n || wt.some((value) => !Number.isSafeInteger(value) || value < 0 || value > 100)) return { ok: false, error: `需给 ${n} 个 0~100 的非负整数点权（当前 ${wt.length} 个）；本模块不支持负点权缩点加总。` };
     const w = new Array(n + 1);
     for (let i = 0; i < n; i++) w[i + 1] = wt[i];
     const edges = [];
@@ -124,7 +124,7 @@ export default {
     for (let i = 0; i < edges.length; i++) {
       const e = edges[i];
       const a = pos.get(e.u), b = pos.get(e.v);
-      const same = scc[e.u] === scc[e.v];
+      const same = scc[e.u] > 0 && scc[e.u] === scc[e.v];
       drawDirectedEdge(stage, a, b, {
         color: activeEdge === i ? "#2563eb" : (same ? "#cbd5e1" : "#94a3b8"),
         width: same ? 1.2 : 1.5, dash: same ? "4 3" : null, active: activeEdge === i, curve: originalCurves[i],
@@ -165,7 +165,7 @@ export default {
     const panelH = 122;
     el("rect", { x: 28, y: infoY, width: 904, height: panelH, rx: 8, fill: "#f8fafc", stroke: "#e2e8f0" }, stage.root);
     el("text", { x: 46, y: infoY + 22, fill: "#334155", "font-size": 11.5, "font-weight": 600 }, stage.root).textContent = `阶段：${phase || "tarjan"}`;
-    el("text", { x: 250, y: infoY + 22, fill: "#2563eb", "font-size": 11 }, stage.root).textContent = `DFS 栈：${(stack || []).join(" → ") || "空"}`;
+    el("text", { x: 250, y: infoY + 22, fill: "#2563eb", "font-size": 11 }, stage.root).textContent = `Tarjan 栈：${(stack || []).join(" → ") || "空"}`;
     el("text", { x: 650, y: infoY + 22, fill: "#7c3aed", "font-size": 11 }, stage.root).textContent = `当前节点：${activeNode || "—"}`;
     drawWrappedText(stage, snap.note || "", 46, infoY + 47, { maxWidth: 860, baseSize: 10.5, lineHeight: 15 });
     const finished = `已完成 SCC：${sccMembers?.slice(1).filter((x) => x.length).map((x, i) => `C${i + 1}={${x.join(",")}}`).join("  ") || "暂无"}`;
@@ -208,7 +208,7 @@ export default {
           yield mk(`从 ${v} 回溯到 ${u}：low[${u}]=min(low[${u}], low[${v}])=${low[u]}。`, {}, null, false, null, { phase: "tarjan", activeNode: u, activeEdge: edgeIndex });
         } else if (inst[v]) {
           low[u] = Math.min(low[u], dfn[v]);
-          yield mk(`发现返祖边 ${u}→${v}：${v} 在栈中，更新 low[${u}]=${low[u]}。`, {}, null, false, null, { phase: "tarjan", activeNode: u, activeEdge: edgeIndex });
+          yield mk(`边 ${u}→${v} 指向 Tarjan 栈内尚未归类的节点：low[${u}]=min(low[${u}], dfn[${v}])=${low[u]}。`, {}, null, false, null, { phase: "tarjan", activeNode: u, activeEdge: edgeIndex });
         } else {
           yield mk(`边 ${u}→${v} 指向已完成节点：不更新 low[${u}]。`, {}, null, false, null, { phase: "tarjan", activeNode: u, activeEdge: edgeIndex });
         }

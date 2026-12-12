@@ -19,7 +19,7 @@ export default {
 <ul>
 <li><b>$logn$</b>：$logn[1]=0$、$logn[2]=1$、$logn[i]=logn[⌊i/2⌋]+1$，即 $⌊\\log_2 i⌋$。</li>
 <li><b>建表</b>：$table[i][j]$ 表示从 $i$ 开始、长度 $2^j$ 的区间最值，由 $table[i][j-1]$ 与 $table[i+2^{j-1}][j-1]$ 两段合并（max 表取大、min 表取小）。</li>
-<li><b>查询 $[l,r]$</b>：令 $k=⌊log₂(r-l+1)⌋$，用 $table[l][k]$ 与 $table[r-2^k+1][k]$ 两段恰好覆盖整个区间（可重叠），$O(1)$ 得到答案。</li>
+<li><b>查询 $[l,r]$</b>：令 $k=⌊log₂(r-l+1)⌋$，用 $table[l][k]$ 与 $table[r-2^k+1][k]$ 两段覆盖整个区间（可重叠），$O(1)$ 得到答案。因为 max/min 满足幂等性，重复计算重叠部分不影响结果；区间和不能照搬这一查询方式。</li>
 </ul>`,
   boundsNote: `n：1 ≤ n ≤ ${MAX_N}；a[i]：整数且绝对值 ≤ ${MAX_ABS}；查询：每行 <code>1 l r</code>（区间最大）或 <code>2 l r</code>（区间最小），1 ≤ l ≤ r ≤ n，查询数 ≤ 40。`,
 
@@ -130,10 +130,11 @@ export default {
       const s = log2i(r - l + 1);
       const p = r - (1 << s) + 1;
       const tab = t === "max" ? mx : mn;
+      const prefix = t === "max" ? "mx" : "mn";
       const ans = t === "max" ? Math.max(tab[l][s], tab[p][s]) : Math.min(tab[l][s], tab[p][s]);
       results.push(`${t}(${l}, ${r}) = ${ans}`);
-      yield mk(`查询 [${l},${r}] 的${t === "max" ? "最大" : "最小"}值：k = ⌊log2(${r - l + 1})⌋ = ${s}，用 table[${l}][${s}] 与 table[${p}][${s}] 两段覆盖。`, { [`${t},${l},${s}`]: "query", [`${t},${p},${s}`]: "query" });
-      yield mk(`结果 = ${t === "max" ? "max" : "min"}(${tab[l][s]}, ${tab[p][s]}) = ${ans}`, { [`${t},${l},${s}`]: "result", [`${t},${p},${s}`]: "result" });
+      yield mk(`查询 [${l},${r}] 的${t === "max" ? "最大" : "最小"}值：k = ⌊log2(${r - l + 1})⌋ = ${s}，用 table[${l}][${s}] 与 table[${p}][${s}] 两段覆盖。`, { [`${prefix},${l},${s}`]: "query", [`${prefix},${p},${s}`]: "query" });
+      yield mk(`结果 = ${t === "max" ? "max" : "min"}(${tab[l][s]}, ${tab[p][s]}) = ${ans}`, { [`${prefix},${l},${s}`]: "result", [`${prefix},${p},${s}`]: "result" });
     }
     yield mk("全部查询完成。", {}, true, results.join("\n"));
   },

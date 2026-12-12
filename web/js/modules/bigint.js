@@ -166,7 +166,8 @@ export default {
 <li><b>加/减</b>：逐段相加/相减并处理进位/借位。</li>
 <li><b>乘</b>：卷积式累加 $number[i]×number[j]$ 到 $result[i+j]$。</li>
 <li><b>除</b>：把除数最高段放大到接近 $BASE$，逐段试商并做少量修正（长除法）。</li>
-</ul>`,
+<li><b>符号</b>：异号加法转为较大绝对值减较小绝对值；乘除的符号由两操作数符号决定。整数商向零截断，$a=qb+r$、$|r|&lt;|b|$，非零余数与被除数 $a$ 同号，不是总为非负的数学模。</li>
+</ul>复杂度中的 $n$ 为两个操作数的最大分块数（不是整数的数值大小）；加减 $O(n)$，朴素乘法和长除法 $O(n^2)$，额外空间 $O(n)$。演示中的长除法用原生 BigInt 精确计算每段试商，展示“带下分块、求商位、更新余数”的思想；不是 C++ 归一化、估商及修正循环的逐行动画。最终输出仍来自分块高精度实现。`,
   boundsNote: `a、b：任意长度整数（可带负号），建议 ≤ 40 位；除法要求 b ≠ 0。`,
 
   inputs: [
@@ -191,6 +192,8 @@ export default {
     return { a: rnd(15), b: rnd(8) };
   },
 
+  teachingExample() { return { a: "-1000000000000000001", b: "999999999" }; },
+
   render(snap, stage) {
     stage.clear();
     stage.setHeight(400);
@@ -213,11 +216,11 @@ export default {
       const panelY = y + 2;
       const hasCarry = process.carry != null || process.borrow != null;
       const detailMaxWidth = hasCarry ? 640 : 850;
-      const detailLines = wrapText(process.detail || "", { maxWidth: detailMaxWidth, baseSize: 11 });
+      const detailLines = wrapText(process.detail || "", { maxWidth: detailMaxWidth, baseSize: 11, conservative: true });
       const panelH = Math.max(62, 48 + detailLines.length * 15);
       el("rect", { x: 28, y: panelY, width: 904, height: panelH, rx: 8, fill: "#f8fafc", stroke: "#e2e8f0" }, stage.root);
       el("text", { x: 46, y: panelY + 21, fill: "#334155", "font-size": 12, "font-weight": 600 }, stage.root).textContent = `过程：${process.title || ""}`;
-      drawWrappedText(stage, process.detail || "", 46, panelY + 43, { maxWidth: detailMaxWidth, baseSize: 11, lineHeight: 15 });
+      drawWrappedText(stage, process.detail || "", 46, panelY + 43, { maxWidth: detailMaxWidth, baseSize: 11, lineHeight: 15, conservative: true });
       if (hasCarry) {
         const label = process.carry != null ? `当前进位 = ${process.carry}` : `当前借位 = ${process.borrow}`;
         el("text", { x: 720, y: panelY + 21, fill: "#2563eb", "font-size": 11, "font-weight": 600 }, stage.root).textContent = label;
@@ -317,7 +320,7 @@ export default {
       const divisor = chunksToBigInt(B.absValue().number);
       const quotient = new Array(Math.max(1, dividend.length)).fill(0n);
       let remainder = 0n;
-      yield mk(label, [], {}, processInfo("准备长除法", "从被除数的最高分块向低位扫描，每一步先合并再试商。", { phase: "prepare" }));
+      yield mk(label, [], {}, processInfo("准备长除法", "先对绝对值从高位向低位长除：用 BigInt 精确试商演示，不展开源码归一化/估商修正；结束后商向零截断，非零余数与 a 同号。", { phase: "prepare" }));
       for (let i = dividend.length - 1; i >= 0; i--) {
         const combined = remainder * BASE + dividend[i];
         const digit = combined / divisor;
@@ -331,7 +334,7 @@ export default {
         ));
       }
       yield mk(label, chunkOf(finalValue), {}, processInfo(
-        "本次运算完成", `得到：${finalValue.toString()}。`, { phase: "complete" },
+        "本次运算完成", `恢复符号后得到：${finalValue.toString()}。商向零截断，非零余数与被除数同号，满足 a=q·b+r。`, { phase: "complete" },
       ));
     }
 
@@ -357,7 +360,7 @@ export default {
     results.push(`${A.toString()} mod ${B.toString()} = ${r.toString()}`);
 
     yield mk("全部运算完成", chunkOf(r), { "2,0": "result" }, processInfo(
-      "五种运算均已完成", "可以点击步骤条中的下一帧，回看每一次分块计算。", { phase: "all-complete" },
+      "五种运算均已完成", "可以拖动进度条或点击上一步，回看每一次分块计算。", { phase: "all-complete" },
     ), true, results.join("\n"));
   },
 };

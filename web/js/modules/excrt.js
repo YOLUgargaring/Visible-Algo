@@ -2,7 +2,9 @@
 // 忠实映射 C++ 模板（数学/EXCRT求解同余方程组-模数不互质的情况.cpp）：
 //   两两合并同余方程：ans + k·M 代入新方程，用 exgcd 解 k。
 
-import { Stage, el } from "../core/scenes.js";
+import { drawGrid } from "../core/scenes.js";
+import { congruenceSteps } from "../core/congruence.js";
+import { congruencePanel, mathNote } from "../core/math-scenes.js";
 
 export default {
   id: "excrt",
@@ -15,7 +17,9 @@ export default {
   principle: `EXCRT 两两合并方程，不要求模数互质。
 <ul>
 <li>当前解为 $x≡ans\\pmod M$，合并新方程 $x≡A\\pmod m$：令 $x=ans+k×M$，代入得 $k×M≡A-ans\\pmod m$。</li>
-<li>用 exgcd 解出 $k$（若无解则方程组无解），更新 $ans$ 与 $M=lcm(M,m)$。</li>
+<li>令 $g=\\gcd(M,m)$。左边一定是 $g$ 的倍数，因此有解当且仅当 $g\\mid(A-ans)$；不成立时两个余数条件冲突。</li>
+<li>同时除以 $g$ 后，$M/g$ 与 $m/g$ 互质；若 $m/g&gt;1$，用 exgcd 求逆元并计算 $k\\equiv\\frac{A-ans}{g}(M/g)^{-1}\\pmod{m/g}$。若 $m/g=1$，新条件已被旧解包含，直接取 $k=0$，无需模 1 逆元。</li>
+<li>新周期 $M'=\\operatorname{lcm}(M,m)=M(m/g)$；新解 $ans'=(ans+kM)\\bmod M'$。提交后仍满足已合并的所有方程，继续合并下一条。</li>
 </ul>`,
   boundsNote: `方程：每行 <code>m a</code>（x ≡ a mod m）；方程数 2~8，中间值 ≤ 10⁹。`,
 
@@ -58,41 +62,30 @@ export default {
     return { eqs };
   },
 
+  teachingExample() { return { eqs: "4 2\n6 4\n8 6\n3 1" }; },
+
   render(snap, stage) {
     stage.clear();
     stage.setHeight(300);
-    const { mods, rems, log } = snap;
-    stage.caption("EXCRT：两两合并同余方程");
-    log.forEach((line, idx) => {
-      el("text", { x: 480, y: 60 + idx * 28, "text-anchor": "middle", fill: "#374151", "font-size": 13 }, stage.root).textContent = line;
-    });
+    stage.caption("EXCRT：代入 → 判断可解 → 约去 gcd → 解 k → 提交新周期");
+    const y = congruencePanel(stage, snap, 58);
+    drawGrid(stage, { x: 60, y, rows: snap.mods.length, cols: 3, cellW: 250, cellH: 25, headH: 23, rowW: 0,
+      rowLabel: () => "", colLabel: (j) => ["模数 m", "目标余数 a", "最终 ans mod m"][j],
+      get: (i, j) => [snap.mods[i], snap.rems[i], snap.checks[i] ?? "—"][j],
+      role: (i) => i === snap.merge?.index ? "active" : i < snap.prefix ? "update" : "base" });
+    mathNote(stage, snap.note, y + 23 + snap.mods.length * 25 + 24);
   },
 
   *run(v) {
     const { mods, rems } = v;
-    const exgcd = (a, b) => { if (b === 0n) return [a, 1n, 0n]; const [g, x1, y1] = exgcd(b, a % b); return [g, y1, x1 - (a / b) * y1]; };
-    let ans = BigInt(rems[0]), M = BigInt(mods[0]);
-    const log = [`初始：x ≡ ${ans} (mod ${M})`];
-    const mk = (note, done = false, result = null) => ({ mods, rems, log: log.slice(), note, done, result });
-
-    yield mk("从第一个方程开始，逐步合并。", false);
-    for (let i = 1; i < mods.length; i++) {
-      const A = BigInt(rems[i]), m = BigInt(mods[i]);
-      const diff = ((A - ans) % m + m) % m;
-      const [g, x] = exgcd(M, m);
-      log.push(`合并 x ≡ ${A} (mod ${m})：解 k·${M} ≡ ${diff} (mod ${m})，gcd=${g}`);
-      if (diff % g !== 0n) {
-        yield mk("无解（gcd 不能整除差值）。", true, "-1（无解）");
-        return;
-      }
-      const m2 = m / g;
-      const k = (((x % m2) + m2) % m2) * (diff / g) % m2;
-      ans += k * M;
-      M *= m2;
-      ans = ((ans % M) + M) % M;
-      log.push(`得到 x ≡ ${ans} (mod ${M})`);
-      yield mk(`第 ${i} 个方程合并完成：x ≡ ${ans} (mod ${M})。`, false);
+    const iterator = congruenceSteps(mods, rems), log = [];
+    let last = null, next;
+    while (!(next = iterator.next()).done) {
+      last = next.value; log.push(last.note);
+      yield { ...last, mods, rems, log: log.slice(), done: false, result: null };
     }
-    yield mk("完成。", true, `x = ${ans} (mod ${M})`);
+    const { ok, ans, M } = next.value;
+    yield { ...last, mods, rems, log: log.slice(), phase: "complete", note: ok ? "完成，逐条验算通过。" : "方程组无解，停止合并。", done: true,
+      result: ok ? `x = ${ans} (mod ${M})` : "-1（无解）" };
   },
 };

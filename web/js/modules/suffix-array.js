@@ -45,6 +45,8 @@ export default {
 
   problems: [
     { name: "洛谷 P3809 · 后缀排序（模板题）", url: "https://www.luogu.com.cn/problem/P3809", tpl: true },
+    { name: "洛谷 P4051 · 字符加密", url: "https://www.luogu.com.cn/problem/P4051", tpl: false, desc: "源码注释应用：复制字符串后按后缀顺序筛取循环同构；当前网页只展示后缀排序与 SA 构建，暂未演示循环同构。" },
+    { name: "SPOJ SUBST1 · New Distinct Substrings", url: "https://vjudge.net/problem/SPOJ-SUBST1", tpl: false, desc: "源码注释应用：由 SA 与 LCP/height 扣除相邻后缀的重复贡献；当前网页暂未演示 height 和不同子串统计。" },
   ],
   recommended: [],
 

@@ -3,7 +3,7 @@
 //   节点维护 data（区间和）、lazy（加标记）、mlazy（乘标记）；
 //   pushdown 先下放乘标记再下放加标记；区间操作在完全覆盖时打标记，否则 pushdown 后下钻。
 
-import { Stage, el, ROLE_COLORS } from "../core/scenes.js";
+import { Stage, el, fitText, ROLE_COLORS } from "../core/scenes.js";
 import { layoutSeg } from "../core/seg.js";
 
 const MAX_N = 12;
@@ -20,16 +20,16 @@ export default {
 
   principle: `懒标记线段树支持「区间整体修改」而不逐个更新叶子：给节点打一个标记，表示「这个区间被整体改过、但子节点还没更新」，查询或继续修改经过时才 pushdown 下放。
 <ul>
-<li><b>加乘双标记</b>：节点存 $data$（区间和）、$lazy$（加法标记）、$mlazy$（乘法标记，初始为 $1$）。</li>
+<li><b>加乘双标记</b>：节点存 $data$（区间和）、$lazy$（加法标记）、$mlazy$（乘法标记，初始为 $1$），表示对子区间延迟执行仿射变换 $x\\mapsto mlazy\\cdot x+lazy$，所有值均模 $m$。</li>
 <li><b>pushdown</b>：先把乘标记 $mlazy$ 下放（子节点的 $data/lazy/mlazy$ 都乘），再把加标记 $lazy$ 下放（子节点 $data\\leftarrow data+lazy×区间长度$）。</li>
-<li><b>区间乘/加</b>：完全覆盖时直接更新该节点三样；否则 pushdown 后递归两个子区间，回来 pushup。</li>
+<li><b>区间乘/加</b>：完全覆盖时，乘 $v$ 要同时把 $data、lazy、mlazy$ 乘 $v$；加 $v$ 只修改 $data\\leftarrow data+v\\cdot 区间长度$ 与 $lazy\\leftarrow lazy+v$。标记顺序不能交换：先加后乘会把原加标记也乘上 $v$。否则 pushdown 后递归两个子区间，回来 pushup。</li>
 <li><b>区间和查询</b>：完全覆盖直接返回 $data$，否则 pushdown 后累加两个子区间。</li>
 </ul>`,
   boundsNote: `n：1 ≤ n ≤ ${MAX_N}；模数 m：2~${MAX_MOD}；a[i]、v：整数且绝对值 ≤ ${MAX_ABS}；操作：<code>1 l r v</code> 区间乘、<code>2 l r v</code> 区间加、<code>3 l r</code> 区间和查询；操作数 ≤ 40。`,
 
   inputs: [
     { type: "number", id: "n", label: "数组长度 n", min: 1, max: MAX_N, value: 6 },
-    { type: "number", id: "m", label: "模数 m", min: 2, value: 1000000007 },
+    { type: "number", id: "m", label: "模数 m", min: 2, max: MAX_MOD, value: 1000000007 },
     { type: "text", id: "a", label: "数组（空格分隔）", value: "1 2 3 4 5 6" },
     { type: "textarea", id: "ops", label: "操作（每行一条）", rows: 5, value: "2 1 3 2\n1 2 4 3\n3 1 6\n2 1 6 1\n3 2 5", hint: "1 l r v 乘 | 2 l r v 加 | 3 l r 求和" },
   ],
@@ -100,10 +100,12 @@ export default {
       const x = X.get(node), y = Y.get(node), w = 62, h = 56;
       el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 7, fill: c.fill, stroke: c.stroke, "stroke-width": 1.6 }, stage.root);
       el("text", { x, y: y - 19, "text-anchor": "middle", fill: "#64748b", "font-size": 10 }, stage.root).textContent = `[${l},${r}]`;
-      el("text", { x, y: y - 4, "text-anchor": "middle", fill: c.text, "font-size": 12, "font-weight": 700 }, stage.root).textContent = `sum=${data[node]}`;
+      const sumText = fitText(`sum=${data[node]}`, w, { baseSize: 12, minSize: 8 });
+      el("text", { x, y: y - 4, "text-anchor": "middle", fill: c.text, "font-weight": 700, ...sumText.attrs }, stage.root).textContent = sumText.value;
       const add = lazy[node] % m, mul = mlazy[node] % m;
-      const tag = (mul !== 1 || add !== 0) ? `+${add} ×${mul}` : "无标记";
-      el("text", { x, y: y + 11, "text-anchor": "middle", fill: (mul !== 1 || add !== 0) ? "#d97706" : "#94a3b8", "font-size": 10.5 }, stage.root).textContent = tag;
+      const tag = (mul !== 1 || add !== 0) ? `×${mul} +${add}` : "无标记";
+      const tagText = fitText(tag, w, { baseSize: 10.5, minSize: 8 });
+      el("text", { x, y: y + 11, "text-anchor": "middle", fill: (mul !== 1 || add !== 0) ? "#d97706" : "#94a3b8", ...tagText.attrs }, stage.root).textContent = tagText.value;
       el("text", { x, y: y + 25, "text-anchor": "middle", fill: "#94a3b8", "font-size": 9 }, stage.root).textContent = `加/乘标记`;
     }
   },
@@ -115,6 +117,10 @@ export default {
     const lazy = new Array(4 * n + 5).fill(0);
     const mlazy = new Array(4 * n + 5).fill(1);
     const mod = (x) => ((x % m) + m) % m;
+    // 两个模内值相乘可达约 1e18，不能先用 Number 相乘再取模。
+    // 精确乘法取模后再转回安全整数，快照和渲染继续使用 Number。
+    const bigMod = BigInt(m);
+    const mulMod = (a, b) => Number((BigInt(a) * BigInt(b) % bigMod + bigMod) % bigMod);
     const mk = (note, roles = {}, done = false, result = null) => ({
       n, X, Y, SEG, data: data.slice(), lazy: lazy.slice(), mlazy: mlazy.slice(), m, roles, note, done, result,
     });
@@ -132,9 +138,9 @@ export default {
       if (mod(mlazy[node]) !== 1) {
         const v = mod(mlazy[node]);
         for (const c of [node * 2, node * 2 + 1]) {
-          data[c] = mod(data[c] * v);
-          lazy[c] = mod(lazy[c] * v);
-          mlazy[c] = mod(mlazy[c] * v);
+          data[c] = mulMod(data[c], v);
+          lazy[c] = mulMod(lazy[c], v);
+          mlazy[c] = mulMod(mlazy[c], v);
         }
         mlazy[node] = 1;
         yield mk(`pushdown [${l},${r}]：乘标记 mlazy=${v} 下放，子节点 data/lazy/mlazy 各乘 ${v}。`, { [node]: "mark", [node * 2]: "active", [node * 2 + 1]: "active" });
@@ -155,7 +161,7 @@ export default {
     function* updateMul(node, l, r, ql, qr, v) {
       if (ql > r || qr < l) return;
       if (ql <= l && r <= qr) {
-        data[node] = mod(data[node] * v); lazy[node] = mod(lazy[node] * v); mlazy[node] = mod(mlazy[node] * v);
+        data[node] = mulMod(data[node], v); lazy[node] = mulMod(lazy[node], v); mlazy[node] = mulMod(mlazy[node], v);
         yield mk(`区间乘 [${l},${r}] × ${v}：sum/lazy/mlazy 各乘 ${v}。`, { [node]: "update" });
         return;
       }

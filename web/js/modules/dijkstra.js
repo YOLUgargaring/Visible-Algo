@@ -73,7 +73,7 @@ export default {
 
   render(snap, stage) {
     stage.setHeight(475);
-    renderGraph(stage, snap);
+    renderGraph(stage, snap, { labelBounds: { bottom: 374 } });
     const { n, dis, nodeRoles } = snap;
     const cellW = Math.min(60, (960 - 60 - (n - 1) * 8) / n);
     const totalW = n * cellW + (n - 1) * 8;

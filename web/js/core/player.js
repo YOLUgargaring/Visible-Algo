@@ -33,9 +33,11 @@ export class Player {
   prev() { if (this.i > 0) { this.i--; this._render(); } }
 
   play() {
-    if (this.playing || !this.steps.length) return;
+    if (this.playing || this.total < 2) return;
+    if (this.i === this.total - 1) this.seek(0); // 完成后再次播放，从首帧重播
     this.playing = true;
     this._startTimer();
+    this._notify();
   }
 
   _startTimer() {
@@ -43,9 +45,15 @@ export class Player {
     this.timer = setInterval(() => {
       if (this.i >= this.total - 1) { this.pause(); return; }
       this.next();
+      if (this.i >= this.total - 1) this.pause();
     }, this.speed);
   }
-  pause() { this.playing = false; this._stopTimer(); }
+  pause() {
+    const wasPlaying = this.playing;
+    this.playing = false;
+    this._stopTimer();
+    if (wasPlaying) this._notify();
+  }
 
   setSpeed(ms) {
     const value = Number(ms);
@@ -57,6 +65,10 @@ export class Player {
 
   _render() {
     if (this.render) this.render(this.current);
+    this._notify();
+  }
+
+  _notify() {
     if (this.onchange) {
       this.onchange({
         index: this.i,

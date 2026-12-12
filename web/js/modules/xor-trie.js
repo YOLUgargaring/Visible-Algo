@@ -35,7 +35,7 @@ export default {
 
   problems: [
     { name: "Codeforces CF706D · 最大异或查询", url: "https://codeforces.com/contest/706/problem/D", tpl: true },
-    { name: "Codeforces CF817E · 异或 < k 计数", url: "https://codeforces.com/contest/817/problem/E", tpl: true },
+    { name: "Codeforces CF817E · Choosing The Commander", url: "https://codeforces.com/contest/817/problem/E", tpl: false, desc: "源码注释应用：维护每个二进制分支的数量，查询与给定数异或小于阈值的元素个数；对应 queryLess，不是最大异或查询。" },
   ],
   recommended: [],
 

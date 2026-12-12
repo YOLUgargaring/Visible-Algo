@@ -3,7 +3,7 @@
 //   SAM 状态 = {len, link, 转移}；extend 增量构建；buildCnt 按 len 桶排序累加出现次数。
 //   三种 C++ 实现仅在「转移表存储方式」上不同（map / 稀疏边 / 哈希状压），算法与可视化一致。
 
-import { Stage, drawWrappedText, el, wrapText } from "../core/scenes.js";
+import { Stage, drawCurvedArrow, drawWrappedText, el, wrapText } from "../core/scenes.js";
 
 const FILES = {
   map: "字符串/后缀自动机SAM.cpp",
@@ -54,13 +54,13 @@ export default {
 
   summary: "一个字符串的所有子串的紧凑表示：本质不同子串数、子串出现次数等。",
 
-  principle: `后缀自动机（SAM）用最少的 DFA 状态表示一个字符串的所有子串。
+  principle: `后缀自动机（SAM）按 endpos 等价类压缩子串：从初始状态沿转移可以读出主串的所有子串；若将对应后缀的状态标为终态，则识别主串的后缀。这里的“所有子串可沿路径读出”不应直接说成“子串语言的最小 DFA”。
 <ul>
-<li><b>状态</b>：每个状态代表一组「$endpos$ 集合相同」的子串；$len$ 为该组最长子串长度，$link$ 为后缀链接。</li>
+<li><b>状态</b>：每个非初始状态代表一组「$endpos$ 集合相同」的子串；$len$ 为该组最长子串长度，$link$ 为后缀链接。状态 $v$ 对应长度区间 $[len[link[v]]+1,len[v]]$。</li>
 <li><b>extend(c)</b>：在末尾加一个字符，增量更新（可能需要 clone 分裂状态）。</li>
-<li><b>本质不同子串数</b>：$∑_{v}(len[v]-len[link[v]])$。</li>
-<li><b>出现次数</b>：非 clone 状态 $cnt$ 初始为 $1$，按 $len$ 降序把 $cnt$ 累加到 $link$。</li>
-</ul>`,
+<li><b>本质不同子串数</b>：$\\sum_{v\\ne0}(len[v]-len[link[v]])$，不对初始状态求这一差值。</li>
+<li><b>出现次数</b>：每次 extend 的新状态贡献 $cnt=1$，clone 与初始状态贡献 $0$；按 $len$ 降序把 $cnt$ 累加到 $link$ 后，非初始状态的计数就是其子串的出现次数。</li>
+</ul><b>源码实现口径</b>：设 $n=|s|$、$\\Sigma$ 为字符集大小、$D$ 为最大转移出度，单字符串 SAM 的状态与转移总量均为 $O(n)$。map 转移查找 $O(\\log(\\Sigma+1))$；稀疏边 findEdge 顺序扫描为 $O(D)$，不是对数查找。哈希版构建期使用线性探测，只有在哈希访问期望常数的假设下才给期望线性构建；当前固定哈希不保证最坏线性。其 buildCnt 会 releaseHash，随后模式串查询恢复邻接扫描。固定小写字母时 $D\\le26$；多串版本的 gcnt 存储须另计。本网页三选项切换参考源码，演示均使用同一套 Map 状态，不是三种存储的性能模拟。`,
   boundsNote: `s：小写字母串，长度 1~12（演示）；查询：每行一个模式串，求其在 s 中的出现次数。三种实现仅转移存储不同（map / 稀疏边 / 哈希状压）。`,
 
   inputs: [
@@ -70,9 +70,18 @@ export default {
   ],
 
   problems: [
-    { name: "洛谷 P3804 · 子串出现次数", url: "https://www.luogu.com.cn/problem/P3804", tpl: true },
-    { name: "洛谷 P4070 · 本质不同子串个数", url: "https://www.luogu.com.cn/problem/P4070", tpl: true },
-    { name: "洛谷 P3975 · 字典序第K小子串", url: "https://www.luogu.com.cn/problem/P3975", tpl: true },
+    { name: "洛谷 P3804 · 后缀自动机（SAM）", url: "https://www.luogu.com.cn/problem/P3804", tpl: true, codeFiles: [FILES.map], desc: "普通 map 源码 solve 原题；在 endpos 次数统计后，取出现至少两次的长度×次数最大值。网页展示计数，不直接输出该目标值。" },
+    { name: "洛谷 P3808 · AC 自动机（简单版）", url: "https://www.luogu.com.cn/problem/P3808", tpl: true, codeFiles: [FILES.sparse], desc: "稀疏边 SAM 源码注释题源：建主串后查询模式是否出现，按输入项计数；不是 AC 构造演示，源码注释提示仍可能 TLE。" },
+    { name: "洛谷 P5357 · AC 自动机（二次加强版）", url: "https://www.luogu.com.cn/problem/P5357", tpl: true, codeFiles: [FILES.hash], desc: "哈希状压 SAM 源码注释题源：建主串后查询各模式的出现次数；网页三种选项仍共用 Map 动画，源码注释提示仍可能 TLE。" },
+    { name: "洛谷 P4070 · 生成魔咒", url: "https://www.luogu.com.cn/problem/P4070", tpl: false, desc: "普通源码注释应用：整数序列每次追加后统计本质不同子串，需使用整数转移；网页仅展示字符主串构建及最终统计。" },
+    { name: "SPOJ LCS · 两串最长公共子串", url: "https://vjudge.net/problem/SPOJ-LCS#author=main", tpl: false, desc: "普通源码注释应用：在一个串的 SAM 上扫描另一个串，沿 suffix link 回退维护最长匹配；当前网页未演示 LCS 扫描。" },
+    { name: "SPOJ LCS2 · 多串最长公共子串", url: "https://vjudge.net/problem/SPOJ-LCS2#author=main", tpl: false, desc: "普通源码注释应用：逐串扫描并按状态汇总共同匹配长度；需额外跨串信息，当前网页未演示。" },
+    { name: "洛谷 P3975 · 弦论", url: "https://www.luogu.com.cn/problem/P3975", tpl: false, desc: "普通源码注释应用：按位置或按本质不同计数，配合转移 DAG 的 DP 求字典序第 k 小子串；当前网页未演示。" },
+    { name: "SPOJ SUBLEX · 字典序子串查询", url: "https://vjudge.net/problem/SPOJ-SUBLEX#author=main", tpl: false, desc: "普通源码注释应用：多次查询本质不同的字典序第 k 小子串，需预处理路径计数 DP；当前网页未演示。" },
+    { name: "Codeforces CF452E · Three strings", url: "https://codeforces.com/contest/452/problem/E", tpl: false, desc: "普通源码注释应用：拼接式伪广义 SAM 统计三个串的公共子串出现位置三元组，需分串计数和长度贡献；不是单串出现次数直接套用。" },
+    { name: "AtCoder ABC452 G · 221 Substring", url: "https://atcoder.jp/contests/abc452/tasks/abc452_g", tpl: false, desc: "保留源码注释题源：原题统计整数序列中不同的合法 221 连续子序列，需连长压缩等建模；“不含某字符”只是辅助接口，不是原题题意。当前网页未演示。" },
+    { name: "洛谷 P1368 · 最小表示法", url: "https://www.luogu.com.cn/problem/P1368", tpl: false, desc: "普通源码注释应用：序列复制拼接后，在 SAM 上选择最小的长度 n 路径；需整数转移与循环同构处理，当前网页未演示。" },
+    { name: "洛谷 P4770 · 你的名字", url: "https://www.luogu.com.cn/problem/P4770", tpl: false, desc: "普通源码注释应用：区间子串统计需后缀链接树、DFS 序与额外区间数据结构；不是单个 SAM 查询接口即可完成，当前网页未演示。" },
   ],
   recommended: [],
 
@@ -114,11 +123,16 @@ export default {
     if (query) el("text", { x: 916, y: 79, "text-anchor": "end", fill: "#7c3aed", "font-size": 10.5 }, stage.root).textContent = `查询：${query}`;
     el("text", { x: 480, y: 94, "text-anchor": "middle", fill: "#64748b", "font-size": 11, "font-weight": 600 }, stage.root).textContent = "状态节点 + endpos 等价类节点";
 
-    // 后缀链接（虚线）先绘制，避免覆盖转移边。
+    // 后缀链接（橙色虚线曲线箭头）先绘制，避免覆盖转移边。
     for (let u = 0; u < siz; u++) {
       if (state[u].link < 0) continue;
       const a = pos.get(u), b = pos.get(state[u].link);
-      if (a && b) drawSamArrow(stage, a, b, { color: "#f59e0b", width: 1.1, dash: "4 4", radius: 17 });
+      if (a && b) {
+        drawCurvedArrow(stage, a.x, a.y, b.x, b.y, {
+          color: "#f59e0b", width: 1.1, dash: "4 4", markerEnd: "url(#fail-arrow)",
+          opacity: 0.82, nodeR: 17, side: u % 2 ? 1 : -1,
+        });
+      }
     }
 
     // 转移边（实线、带方向箭头和字符标签）。
@@ -147,7 +161,7 @@ export default {
     const panelY = 122 + Math.max(0, rows - 1) * gapY + 58;
     const noteLines = wrapText(`过程：${snap.note || ""}`, { maxWidth: 860, baseSize: 11.5 });
     const statusLines = wrapText(`状态数=${siz}，当前路径：${(path || []).join(" → ") || "空"}；cnt 当前值=${cnt?.[path?.[path.length - 1]] ?? "—"}`, { maxWidth: 860, baseSize: 10.5 });
-    const legendLines = wrapText("黄色节点表示 endpos 类；紫色边框表示 clone 状态；橙色虚线表示 suffix link。", { maxWidth: 860, baseSize: 10.5 });
+    const legendLines = wrapText("黄色节点表示 endpos 类；紫色边框表示 clone 状态；橙色虚线曲线箭头表示 suffix link。", { maxWidth: 860, baseSize: 10.5 });
     const resultLines = snap.done && snap.result
       ? String(snap.result).split("\n").slice(0, 3).flatMap((line) => wrapText(line, { maxWidth: 860, baseSize: 10.5 }))
       : [];
@@ -163,7 +177,7 @@ export default {
     textY += noteLines.length * 15 + 2;
     drawWrappedText(stage, `状态数=${siz}，当前路径：${(path || []).join(" → ") || "空"}；cnt 当前值=${cnt?.[path?.[path.length - 1]] ?? "—"}`, 46, textY, { maxWidth: 860, baseSize: 10.5, lineHeight: 14 });
     textY += statusLines.length * 14 + 2;
-    drawWrappedText(stage, "黄色节点表示 endpos 类；紫色边框表示 clone 状态；橙色虚线表示 suffix link。", 46, textY, { maxWidth: 860, baseSize: 10.5, lineHeight: 14 });
+    drawWrappedText(stage, "黄色节点表示 endpos 类；紫色边框表示 clone 状态；橙色虚线曲线箭头表示 suffix link。", 46, textY, { maxWidth: 860, baseSize: 10.5, lineHeight: 14 });
     textY += legendLines.length * 14;
     if (resultLines.length) {
       textY += 10;

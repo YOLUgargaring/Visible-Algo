@@ -3,7 +3,8 @@
 //   fac[] 阶乘、invfc[] 阶乘逆元；费马小定理求 invfc[n]，倒推得到全部逆元；C(n,r)=fac[n]·invfc[r]·invfc[n-r]。
 // 注：原模板 mod 为大质数（998244353/1e9+7）；本演示用小质数便于展示（仍要求质数以使用费马小定理）。
 
-import { Stage, drawGrid } from "../core/scenes.js";
+import { drawGrid } from "../core/scenes.js";
+import { mathNote, mathFields } from "../core/math-scenes.js";
 
 const MAX_N = 20;
 const MAX_MOD = 1_000_000_000;
@@ -21,13 +22,14 @@ export default {
   category: "数学",
   codeFile: "数学/普通组合数计算.cpp",
 
-  summary: "O(n) 预处理阶乘与阶乘逆元，O(1) 查询组合数（模大质数）。",
+  summary: "模质数 p 且 N<p：O(N+log p) 预处理阶乘与阶乘逆元，O(1) 查询组合数。",
 
-  principle: `组合数 $C(n,r)\\bmod p$（$p$ 为质数）的预处理：
+  principle: `组合数 $C(n,r)\\bmod p$ 的阶乘逆元法要求 $p$ 为质数，且最大预处理下标 $N&lt;p$；否则阶乘可能为 $0$，不能用费马小定理求逆元。
 <ul>
 <li><b>阶乘</b>：$fac[i]=fac[i-1]×i\\bmod p$。</li>
-<li><b>逆元</b>：由费马小定理 $invfc[n]=fac[n]^{p-2}\\bmod p$，再倒推 $invfc[i]=invfc[i+1]×(i+1)\\bmod p$。</li>
-<li><b>查询</b>：$C(n,r)=fac[n]×invfc[r]×invfc[n-r]\\bmod p$。</li>
+<li><b>逆元</b>：由费马小定理 $invfc[N]=fac[N]^{p-2}\\bmod p$，再倒推 $invfc[i]=invfc[i+1]×(i+1)\\bmod p$。含一次快速幂，预处理时间为 $O(N+\\log p)$；只有把模数视为常数才简写为 $O(N)$。</li>
+<li><b>查询</b>：$\\binom{n}{r}\\equiv fac[n]\\cdot invfc[r]\\cdot invfc[n-r]\\pmod p$，每次 $O(1)$。</li>
+<li><b>倒推的依据</b>：由 $fac[i+1]=fac[i](i+1)$，两边取逆得到 $fac[i]^{-1}=(i+1)fac[i+1]^{-1}$。因此仅需求出末项的一次逆元，就能线性回填整张表，而不是为每个阶乘分别快速幂。</li>
 </ul>`,
   boundsNote: `mod：一个质数（默认 101，原模板用大质数 998244353）；N：预处理上限 ≤ ${MAX_N} 且 N &lt; mod；查询：每行 <code>n r</code>，0 ≤ r ≤ n ≤ N。`,
 
@@ -63,39 +65,52 @@ export default {
     return { mod: 101, N, queries: `${N} ${Math.floor(Math.random() * (N + 1))}` };
   },
 
+  teachingExample() { return { mod: 11, N: 6, queries: "6 2\n6 0\n0 0" }; },
+
   render(snap, stage) {
     stage.clear();
     stage.setHeight(320);
     const { N, fac, invfc, roles } = snap;
     stage.caption("阶乘 fac[] 与阶乘逆元 invfc[]（模 mod）");
     drawGrid(stage, { x: 60, y: 70, rows: 1, cols: N + 1, cellW: 58, cellH: 34, headH: 24, rowW: 70,
-      rowLabel: () => "fac", colLabel: (j) => `${j}`, get: (i, j) => fac[j], role: (i, j) => roles[`f${j}`] || "base" });
+      rowLabel: () => "fac", colLabel: (j) => `${j}`, get: (i, j) => fac[j] ?? "—", role: (i, j) => roles[`f${j}`] || "base" });
     drawGrid(stage, { x: 60, y: 150, rows: 1, cols: N + 1, cellW: 58, cellH: 34, headH: 24, rowW: 70,
-      rowLabel: () => "invfc", colLabel: (j) => `${j}`, get: (i, j) => invfc[j], role: (i, j) => roles[`i${j}`] || "base" });
+      rowLabel: () => "invfc", colLabel: (j) => `${j}`, get: (i, j) => invfc[j] ?? "—", role: (i, j) => roles[`i${j}`] || "base" });
+    const phaseName = { init: "初始化", factorial: "阶乘递推", "inverse-anchor": "末项求逆", "inverse-backfill": "逆阶乘倒推", query: "组合数查询", complete: "完成" };
+    const y = mathFields(stage, [["模数 p（质数）", snap.mod], ["当前阶段", phaseName[snap.phase]], ["当前下标", snap.index]], 234);
+    mathNote(stage, snap.note, y + 8);
   },
 
   *run(v) {
     const { mod, N, queries } = v;
     const MOD = BigInt(mod);
-    const fac = new Array(N + 1).fill(0n);
-    const invfc = new Array(N + 1).fill(0n);
+    const fac = new Array(N + 1).fill(null);
+    const invfc = new Array(N + 1).fill(null);
     const qpow = (a, b) => { let r = 1n, x = ((a % MOD) + MOD) % MOD, e = BigInt(b); while (e) { if (e & 1n) r = (r * x) % MOD; x = (x * x) % MOD; e >>= 1n; } return r; };
-    const mk = (note, roles = {}, done = false, result = null) => ({ mod, N, fac: fac.slice(), invfc: invfc.slice(), roles, note, done, result });
+    let phase = "init", index = null;
+    const mk = (note, roles = {}, done = false, result = null) => ({ mod, N, phase, index, fac: fac.slice(), invfc: invfc.slice(), roles, note, done, result });
 
     fac[0] = 1n;
-    for (let i = 1; i <= N; i++) fac[i] = (fac[i - 1] * BigInt(i)) % MOD;
-    yield mk("预处理阶乘 fac[i] = fac[i-1]·i mod mod。", {});
-    invfc[N] = qpow(fac[N], mod - 2);
+    yield mk("初始化 fac[0]=1；— 表示尚未计算，不能将其误认为零。", { f0: "update" });
+    for (let i = 1; i <= N; i++) {
+      fac[i] = (fac[i - 1] * BigInt(i)) % MOD; phase = "factorial"; index = i;
+      yield mk(`fac[${i}]=fac[${i - 1}]×${i} mod ${mod}=${fac[i - 1]}×${i} mod ${mod}=${fac[i]}。`, { [`f${i - 1}`]: "active", [`f${i}`]: "update" });
+    }
+    invfc[N] = qpow(fac[N], mod - 2); phase = "inverse-anchor"; index = N;
     yield mk(`费马小定理求 invfc[${N}] = fac[${N}]^(mod-2) = ${fac[N]}^${mod - 2} mod ${mod} = ${invfc[N]}。`, { [`i${N}`]: "active" });
-    for (let i = N - 1; i >= 0; i--) invfc[i] = (invfc[i + 1] * BigInt(i + 1)) % MOD;
-    yield mk("倒推得到全部 invfc[i] = invfc[i+1]·(i+1) mod mod。", {});
+    for (let i = N - 1; i >= 0; i--) {
+      invfc[i] = (invfc[i + 1] * BigInt(i + 1)) % MOD; phase = "inverse-backfill"; index = i;
+      yield mk(`invfc[${i}]=invfc[${i + 1}]×${i + 1} mod ${mod}=${invfc[i + 1]}×${i + 1} mod ${mod}=${invfc[i]}；与 fac[${i}] 相乘模 p 为 1。`, { [`i${i + 1}`]: "active", [`i${i}`]: "update", [`f${i}`]: "active" });
+    }
 
     const results = [];
     for (const q of queries) {
       const ans = fac[q.n] * invfc[q.r] % MOD * invfc[q.n - q.r] % MOD;
       results.push(`C(${q.n},${q.r}) = ${ans}`);
+      phase = "query"; index = null;
       yield mk(`C(${q.n},${q.r}) = fac[${q.n}]·invfc[${q.r}]·invfc[${q.n - q.r}] = ${fac[q.n]}·${invfc[q.r]}·${invfc[q.n - q.r]} mod ${mod} = ${ans}`, { [`f${q.n}`]: "query", [`i${q.r}`]: "query", [`i${q.n - q.r}`]: "query" });
     }
-    yield mk("完成。", {}, true, results.join("\n"));
+    phase = "complete";
+    yield mk("完成；所有查询只读取已预处理的三个表项。", {}, true, results.join("\n"));
   },
 };

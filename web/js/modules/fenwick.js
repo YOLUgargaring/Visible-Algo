@@ -37,8 +37,8 @@ $$lowbit(x)=x\\mathbin{\\&}(-x)$$
 
   problems: [
     { name: "洛谷 P3374 · 单点更新与区间和查询", url: "https://www.luogu.com.cn/problem/P3374", tpl: true },
-    { name: "洛谷 P1908 · 逆序对数（离散化 + BIT）", url: "https://www.luogu.com.cn/problem/P1908", tpl: true },
-    { name: "AtCoder ABC185-F · 单点异或更新与区间异或查询", url: "https://atcoder.jp/contests/abc185/tasks/abc185_f", tpl: true },
+    { name: "洛谷 P1908 · 逆序对", url: "https://www.luogu.com.cn/problem/P1908", tpl: false, desc: "源码注释应用：离散化后用频数 BIT 统计已出现的较大数；需额外排序/离散化，当前网页只展示加法树状数组。" },
+    { name: "AtCoder ABC185 F · Range Xor Query", url: "https://atcoder.jp/contests/abc185/tasks/abc185_f", tpl: false, desc: "源码注释应用：将聚合改为异或，利用异或自身为逆元得到区间查询；当前网页演示加法版本，不自动切换异或。" },
   ],
   recommended: [],
 
@@ -113,7 +113,8 @@ $$lowbit(x)=x\\mathbin{\\&}(-x)$$
     const cx = (i) => x0 + (i - 1) * (cellW + gap) + cellW / 2;
     const left = (i) => x0 + (i - 1) * (cellW + gap);
 
-    // 原数组（参考行，灰）
+    stage.caption("上行：当前数组 a；下行：tree（更新沿高亮路径逐格传播）");
+    // 当前数组（每帧独立保存），更新中间帧的 tree 尚在逐格传播。
     for (let i = 1; i <= n; i++) {
       drawCell(stage, left(i), yA, cellW, cellH - 8, a[i] == null ? "0" : a[i], "dim", `a[${i}]`);
     }
@@ -135,12 +136,13 @@ $$lowbit(x)=x\\mathbin{\\&}(-x)$$
   // ---------- 运行（生成快照序列） ----------
   *run(v) {
     const { n, a, ops } = v;
+    const values = a.slice();
     const tree = new Array(n + 1).fill(0);
     const arcs = [];
     for (let i = 1; i <= n; i++) { const p = i + lowbit(i); if (p <= n) arcs.push({ from: i, to: p }); }
 
     const mk = (note, roles = {}, done = false, result = null) => ({
-      n, a, tree: tree.slice(), arcs, roles, note, done, result,
+      n, a: values.slice(), tree: tree.slice(), arcs, roles, note, done, result,
     });
     const pathRoles = (path, role) => { const r = {}; for (const i of path) r[i] = role; return r; };
     const updatePath = (p) => { const arr = []; for (let i = p; i <= n; i += lowbit(i)) arr.push(i); return arr; };
@@ -156,7 +158,7 @@ $$lowbit(x)=x\\mathbin{\\&}(-x)$$
       if (p <= n) {
         tree[p] += tree[i];
         roles[p] = "mark";
-        note += `；tree[${i}] 向上传播给父节点 tree[${p}] += ${tree[i] - a[i]} → ${tree[p]}`;
+        note += `；tree[${i}] 向上传播给父节点 tree[${p}] += ${tree[i]} → ${tree[p]}`;
       }
       yield mk(note, roles);
     }
@@ -167,6 +169,7 @@ $$lowbit(x)=x\\mathbin{\\&}(-x)$$
       const op = ops[k];
       if (op.t === "update") {
         const path = updatePath(op.p);
+        values[op.p] += op.d;
         yield mk(`操作 ${k + 1}：单点更新 a[${op.p}] += ${op.d}，需要更新路径 ${path.join(" → ")}。`, pathRoles(path, "update"));
         for (const i of path) {
           tree[i] += op.d;
