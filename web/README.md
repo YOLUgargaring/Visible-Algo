@@ -66,7 +66,9 @@ node tools/embed-codes.mjs
 - [index.html](./index.html) 与 [app-routes.js](./js/app-routes.js) 负责首页、`#/archive`、`#/settings` 和 `#/<算法 ID>`。档案库入口启用时，按 ↑ ↓ 切换文件，← → 切换章节，按 Esc 可跳过引入或退出抽取特写。
 - [registry.js](./js/registry.js) 登记算法和章节。工作台从 [modules](./js/modules/) 读取输入、原理和算法步骤，使用 [core](./js/core/) 的公共绘图与播放逻辑。
 - [archive-scene.js](./js/archive-scene.js) 按需读取 [档案模型](./assets/archive/)。[archive-covers.js](./js/archive-covers.js) 的 `COVER_BY_ID` 将算法 ID 映射到模型键，[archive-preview-covers.js](./js/archive-preview-covers.js) 的 `PREVIEW_SLOTS` 指定清晰和磨砂图集格位。尚未登记的算法使用 VA 默认封面。
-- 部署时完整保留 `web/` 下的脚本、样式、源码数据、模型和 Three.js。算法页面使用嵌入的源码，浏览器无需读取仓库中的 `src/`、`design/` 或 Blender 文件。
+- 初次进入档案库时，若浏览器报告省流量模式、`2g` 或 `slow-2g`，网页使用 CSS 阵列，跳过 Three.js 和模型下载。正常连接下优先加载当前封面，模型请求失败后可重试。
+- [公式排版](./js/core/math.js) 在首次需要时从 jsDelivr 请求 MathJax 3。网络不可用时仍能阅读 TeX 文本和运行演示。
+- [Pages 工作流](../.github/workflows/pages.yml) 只打包 `web/` 中的网页入口、图标、样式、脚本、源码数据、模型及 Three.js。浏览器无需读取仓库中的 `src/`、`design/` 或 Blender 文件。
 
 ## Blender 工程索引
 
