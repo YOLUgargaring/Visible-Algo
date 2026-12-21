@@ -879,7 +879,7 @@ body.archive-mode {
   }
 }
 
-@media(max-height:780px) and (min-width:901px) {
+@media(max-height:780px) and (width > 900px) {
   #archive-view {
     --terminal-header-height:80px;
   }
@@ -1206,7 +1206,7 @@ body.archive-mode {
   }
 }
 
-@media(max-height:650px) and (min-width:901px) {
+@media(max-height:650px) and (width > 900px) {
   body.archive-mode {
     overflow:auto;
   }

@@ -149,7 +149,14 @@
         <div class="intro-surface" aria-hidden="true"></div>
         <p id="intro-request" class="intro-request" aria-hidden="true">正在打开算法档案…</p>
         <div id="intro-mark" class="intro-mark" aria-hidden="true" hidden>
-          <svg><use href="#va-mark"/></svg>
+          <svg viewBox="0 0 116 66">
+            <use href="#va-mark"/>
+            <g class="intro-pulses" fill="none">
+              <circle cx="7" cy="10" r="8"/>
+              <circle cx="29" cy="58" r="8"/>
+              <circle cx="82" cy="6" r="8"/>
+            </g>
+          </svg>
           <span class="intro-wordmark">VISIBLE ALGO</span>
         </div>
         <div id="intro-instruction" class="intro-instruction" aria-hidden="true" hidden>
@@ -183,9 +190,9 @@
           <p id="intro-scan-status" class="intro-scan-status"></p>
         </div>
         <div id="intro-welcome" class="intro-welcome" aria-hidden="true" hidden>
-          <div class="intro-welcome-flash">欢迎访问</div>
+          <div class="intro-welcome-flash"><span class="intro-welcome-title">欢迎访问</span></div>
           <p class="intro-welcome-title">欢迎访问</p>
-          <p class="intro-welcome-strip">Visible Algo</p>
+          <p class="intro-welcome-strip"><span>Visible Algo</span></p>
           <svg class="intro-welcome-mark" viewBox="0 0 116 66"><use href="#va-mark"/></svg>
           <p class="intro-welcome-caption">算法档案库</p>
         </div>

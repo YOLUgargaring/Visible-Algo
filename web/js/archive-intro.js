@@ -87,7 +87,7 @@ const CLEAR_INTERVAL = 145;
 const INDEX_STATUS = '算法索引已就绪';
 const WELCOME_STATUS = '欢迎访问 Visible Algo 算法档案库';
 const HIDDEN_LINE = Object.freeze({ visible: false, text: '', graphemes: 0, caret: false });
-const STATIC_WELCOME = Object.freeze({ flash: 0, title: 1, strip: 1, mark: 1, caption: 1 });
+const STATIC_WELCOME = Object.freeze({ flash: 0, title: 1, strip: 1, ink: 1, mark: 1, caption: 1 });
 
 const segmenter = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter('zh-CN', { granularity: 'grapheme' })
@@ -144,13 +144,13 @@ function sampleLine(ms) {
   };
 }
 
-function sampleDial(t, start, settle, fromRadius, toRadius, fromAngle, turn) {
+function sampleDial(t, start, settle, fromRadius, toRadius, fromAngle, turn, end) {
   const entry = 1 - (1 - ramp(t, start, settle)) ** 3;
-  const fold = ease(t, 10_050, 11_130);
+  const fold = ease(t, Math.max(settle, end - 955), end);
   return {
     radius: fromRadius + (toRadius - fromRadius) * entry + (.07 - toRadius) * fold,
-    angle: fromAngle + turn * ease(t, start, 11_130),
-    opacity: ease(t, start, start + 145) * (1 - ease(t, 10_940, 11_125)),
+    angle: fromAngle + turn * ease(t, start, end),
+    opacity: ease(t, start, start + 145) * (1 - ease(t, end - 165, end)),
   };
 }
 
@@ -158,10 +158,10 @@ function sampleScan(t) {
   const textOpacity = 1 - ease(t, 10_770, 10_930);
   return {
     // 半径 1 对应 SVG 中的基准圆。组变换让端点和圆弧同步收拢。
-    outer: sampleDial(t, 9_155, 9_770, 4.6, 1.08, -62, 159),
-    inner: sampleDial(t, 9_205, 9_850, 3.82, .75, 43, -151),
-    core: sampleDial(t, 9_480, 10_020, .44, .31, -15, 42),
-    dot: ease(t, 10_930, 11_005) * (1 - ease(t, 11_095, 11_175)),
+    outer: sampleDial(t, 9_155, 9_770, 4.6, .805, -62, 159, 11_145),
+    inner: sampleDial(t, 9_205, 9_850, 3.82, .705, 43, -151, 10_995),
+    core: sampleDial(t, 9_480, 10_020, .44, .31, -15, 42, 10_925),
+    dot: ease(t, 10_895, 10_990) * (1 - ease(t, 11_125, 11_190)),
     textBacking: ease(t, SCAN_TEXT_START, 9_480) * textOpacity,
     letters: scanLetters.map(([x, y, delay]) => {
       const offset = 1 - ease(t, 9_280 + delay, 9_620 + delay);
@@ -172,9 +172,10 @@ function sampleScan(t) {
 
 function sampleWelcome(t) {
   return {
-    flash: ease(t, WELCOME_START, 11_262) * (1 - ease(t, 11_313, 11_428)),
-    title: ease(t, 11_460, 11_680),
-    strip: ease(t, 11_730, 12_130),
+    flash: ease(t, WELCOME_START, 11_285) * (1 - ease(t, 11_385, 11_560)),
+    title: ease(t, 11_300, 11_375),
+    strip: ease(t, 11_730, 11_960),
+    ink: ease(t, 11_960, 12_140),
     mark: ease(t, 12_220, 12_560),
     caption: ease(t, 12_800, WELCOME_READY),
   };
@@ -187,7 +188,9 @@ export function sampleIntro(ms, { reduced = false } = {}) {
     return {
       phase: 'welcome',
       requestOpacity: 0,
-      logo: { visible: false, slide: 0, strokes: [0, 0, 0], nodes: [0, 0, 0], wordmark: 0 },
+      wash: 0,
+      ring: 0,
+      logo: { visible: false, slide: 0, strokes: [0, 0, 0], nodes: [0, 0, 0], pulses: [0, 0, 0], wordmark: 0 },
       corners: { brand: 1, source: 1 },
       line: HIDDEN_LINE,
       scan: null,
@@ -204,14 +207,21 @@ export function sampleIntro(ms, { reduced = false } = {}) {
   else if (t >= MARK_START) phase = 'mark';
 
   const { line, announcement } = sampleLine(t);
+  const pulse = offset => {
+    const age = t - messages.at(-1).at - offset;
+    return ease(age, 0, 116) * (1 - ease(age, 116, 396));
+  };
   return {
     phase,
+    wash: ease(t, 13_980, INTRO_DURATION),
+    ring: 1 - ease(t, 8_550, SCAN_START),
     requestOpacity: ease(t, 100, 410) * (1 - ease(t, 1_275, MARK_START)),
     logo: {
       visible: t >= MARK_START && t < SCAN_START,
       slide: ease(t, 3_020, messages[0].at),
       strokes: [ramp(t, MARK_START, 2_230), ramp(t, 1_950, 2_660), ramp(t, 2_515, 2_800)],
       nodes: [ease(t, 1_640, 1_750), ease(t, 1_920, 2_035), ease(t, 2_310, 2_430)],
+      pulses: [pulse(0), pulse(192), pulse(384)],
       wordmark: ease(t, 2_800, 3_020),
     },
     corners: { brand: ease(t, 3_115, 3_470), source: ease(t, 3_420, 3_800) },
@@ -225,6 +235,7 @@ export function sampleIntro(ms, { reduced = false } = {}) {
 
 export function createIntroView(root) {
   const byId = id => root.querySelector('#' + id);
+  const surface = root.querySelector('.intro-surface');
   const request = byId('intro-request');
   const mark = byId('intro-mark');
   const instruction = byId('intro-instruction');
@@ -280,6 +291,8 @@ export function createIntroView(root) {
       welcome.hidden = sample.phase !== 'welcome';
     }
 
+    setNumber(surface, '--intro-wash', sample.wash, previous?.wash);
+    setNumber(surface, '--intro-ring', sample.ring, previous?.ring);
     setNumber(request, '--request-opacity', sample.requestOpacity, previous?.requestOpacity);
     if (sample.logo.visible !== previous?.logo.visible) mark.hidden = !sample.logo.visible;
     setNumber(mark, '--mark-slide', sample.logo.slide, previous?.logo.slide);
@@ -287,6 +300,7 @@ export function createIntroView(root) {
     for (let i = 0; i < sample.logo.strokes.length; i++) {
       setNumber(mark, '--mark-stroke-' + i, sample.logo.strokes[i], previous?.logo.strokes[i]);
       setNumber(mark, '--mark-node-' + i, sample.logo.nodes[i], previous?.logo.nodes[i]);
+      setNumber(mark, '--mark-pulse-' + i, sample.logo.pulses[i], previous?.logo.pulses[i]);
     }
     setNumber(brand, '--corner-reveal', sample.corners.brand, previous?.corners.brand);
     setNumber(source, '--corner-reveal', sample.corners.source, previous?.corners.source);

@@ -13,7 +13,9 @@ const IDLE_FRAME = 1_000 / 24;
 const PICK_DRAG_DISTANCE = 12;
 const NEAR_SCREW_DISTANCE_SQUARED = 20 ** 2;
 const DEGREE = Math.PI / 180;
-const CLOSEUP_HEIGHT = 3.95;
+const CLOSEUP_HEIGHT = 4.60;
+// 以目标平面的可见高度缩放切档波，避免整体移镜影响连续切档与拾取。
+const switchGain = viewHeight => .28 + .72 * smooth(6.5, 9.4, viewHeight);
 const ADDITIONAL_COVERS = 'additional-covers';
 const DEFAULT_COVER_BANK = 'default-cover';
 const COVER_BANKS = {
@@ -119,26 +121,132 @@ function addUnderlight(material, heroAmount, floorLight) {
       vArchiveUp = max(0.0, normal.y);
       vArchiveWorldPoint = (modelMatrix * filePoint).xyz;
     `);
-    // 底部反射随高度减弱，窄侧面和顶部倒角能接到柔和的回光。
-    shader.fragmentShader = varyings + floorIllumination + shader.fragmentShader.replace('#include <color_fragment>', `
+    // 下方的漫射板照亮接缝，光从窄边进入。顶部仅保留很弱的反射。
+    shader.fragmentShader = '#define ARCHIVE_LIT\n' + varyings + floorIllumination + shader.fragmentShader.replace('#include <color_fragment>', `
       #include <color_fragment>
-      float fromBelow = 1.0 - smoothstep(-0.94, 0.27, vArchiveHeight);
-      float nearSpine = smoothstep(0.86, 1.52, abs(vArchiveAcross));
-      float rimSurface = max(1.0 - vArchiveFace, 0.7 * nearSpine);
-      float wrapAroundEdge = (1.0 - smoothstep(-0.35, 0.87, vArchiveHeight)) * rimSurface;
+      float fromBelow = 1.0 - smoothstep(-0.84, 0.60, vArchiveHeight);
+      float nearSpine = smoothstep(0.48, 1.51, abs(vArchiveAcross));
+      float rimSurface = max(1.0 - vArchiveFace, 0.86 * nearSpine);
+      float wrapAroundEdge = (1.0 - smoothstep(-0.55, 0.96, vArchiveHeight)) * rimSurface;
       float bevel = vArchiveUp * smoothstep(0.79, 0.98, vArchiveHeight);
-      float rim = mix(0.24, 0.69, smoothstep(0.40, 0.94, vArchiveLight)) * bevel;
-      float reception = fromBelow * mix(0.96, 0.52, vArchiveFace) + 0.73 * wrapAroundEdge + rim;
-      float warmth = min(1.0, vArchiveLight * (0.46 * fromBelow + 1.16 * wrapAroundEdge + 1.36 * bevel));
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.07, 0.93, 0.42), warmth);
+      float rim = mix(0.065, 0.26, smoothstep(0.44, 0.88, vArchiveLight)) * bevel;
+      float reception = fromBelow * mix(1.20, 0.46, vArchiveFace) + 1.24 * wrapAroundEdge + rim;
+      float warmth = min(1.0, vArchiveLight * (0.46 * fromBelow + 1.05 * wrapAroundEdge + 0.26 * bevel));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.09, 0.89, 0.59), warmth);
     `).replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.79, 0.84, 0.30) * (vArchiveLight * reception);
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(2.75, 1.16, 0.32) * (vArchiveLight * reception);
       float heightFromFloor = vArchiveWorldPoint.y - (${FLOOR_HEIGHT.toFixed(2)});
-      float lowerSpill = 1.0 - smoothstep(0.26, 2.94, heightFromFloor);
+      float lowerSpill = 1.0 - smoothstep(0.40, 3.55, heightFromFloor);
       float whiteFill = archiveFloorLight * floorFalloff(vArchiveWorldPoint.xz);
-      float whiteReception = 0.92 * lowerSpill * mix(0.54, 1.0, rimSurface) + 0.40 * wrapAroundEdge + 0.13 * bevel;
-      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.91, 0.96, 1.0) * (whiteFill * whiteReception);
+      float whiteReception = 1.12 * lowerSpill * mix(0.36, 1.22, rimSurface) + 0.81 * wrapAroundEdge;
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.03, 0.98, 1.0) * (whiteFill * whiteReception);
+    `).replace('#include <opaque_fragment>', `
+      // 高起的主列在前排投下宽软阴影。用世界坐标连续取样，移档时阴影贴住阵列。
+      vec2 point = vArchiveWorldPoint.xz - vec2(0.0, archiveLens.z);
+      float crest = 1.0 - smoothstep(0.2, 3.15, abs(point.x - 0.12 * point.y));
+      float along = smoothstep(-0.45, 1.55, point.y) * (1.0 - smoothstep(5.6, 11.0, point.y));
+      float shadow = (0.41 + 0.31 * crest) * along * archiveLens.y;
+      float thickness = smoothstep(-1.53, -0.04, vArchiveAcross) * (1.0 - 0.43 * nearSpine);
+      float contact = thickness * smoothstep(-0.40, 0.94, vArchiveHeight) * archiveLens.y;
+      float shade = shadow * (0.65 + 0.29 * bevel - 0.36 * wrapAroundEdge) + contact * (.15 + .25 * bevel);
+      outgoingLight *= vec3(1.0) - vec3(0.86, 0.94, 1.0) * min(0.78, shade);
+      outgoingLight += vec3(.094, .083, .069) * vArchiveFace * contact;
+      #include <opaque_fragment>
+    `);
+  };
+}
+
+// 文件的各个部件与地面共用同一取景和显影进度。保留原来的材质钩子与图集程序键。
+function applyArchiveAir(material, optics, lens, read) {
+  const previous = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + '|archive-air';
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.uniforms.archiveOptics = optics;
+    shader.uniforms.archiveLens = lens;
+    shader.uniforms.archiveRead = read;
+    // 按真实中心到焦点的距离连续过渡。切换主档与实例时，图集和亮度不会跳变。
+    const range = 'varying vec3 vArchiveRange;\n';
+    shader.vertexShader = range + shader.vertexShader.replace('#include <project_vertex>', `
+      #include <project_vertex>
+      #ifdef USE_INSTANCING
+        vec2 center = instanceMatrix[3].xz;
+        vArchiveRange = vec3(length(center * vec2(.60, 1.18)), 1.0, instanceMatrix[3].y + position.y);
+      #else
+        // 地面绕 X 轴转了 90°，局部纵坐标不能作为接收天光的高度。
+        float worldHeight = (modelMatrix * vec4(transformed, 1.0)).y;
+        vArchiveRange = vec3(length(modelMatrix[3].xz * vec2(.60, 1.18)), 0.0, worldHeight);
+      #endif
+    `);
+    shader.fragmentShader = range + 'uniform vec4 archiveOptics, archiveLens;\nuniform vec3 archiveRead;\n' + shader.fragmentShader.replace('#include <fog_fragment>', `
+      #include <fog_fragment>
+      // 在输出色域中混合亮底，按镜头深度错开各排。硬件实例和主档案在同一位置得到相同的遮罩。
+      float reveal = archiveOptics.x;
+      float depth = vFogDepth - archiveOptics.z;
+      // 远排的五金和细边与玻璃共同融入雾色，近处让侧面保留暗部。
+      float away = smoothstep(0.20, 2.30, vArchiveRange.x);
+      float distant = smoothstep(-1.89, 5.15, depth);
+      float veil = (0.82 * distant + 0.025 * away) * mix(0.22, 1.0, away);
+      float across = gl_FragCoord.x * archiveOptics.y;
+      vec3 air = mix(fogColor, vec3(1.0), 0.14 - 0.10 * across);
+      // 抬出遮挡的盖板接到天光，墨字保持可辨。近观时交还给封面材质。
+      float arrayPart = vArchiveRange.y;
+      float sky = 0.68 * smoothstep(1.84, 3.48, vArchiveRange.z) * (1.0 - archiveRead.z * (1.0 - arrayPart));
+      #ifdef ARCHIVE_GLASS
+        sky *= 1.0 - ink;
+      #endif
+      veil += (1.0 - veil) * sky;
+      #ifdef ARCHIVE_LIT
+        // 窄边透出的暖光。高位只在扫动时留下极细的反光，停稳后亮度集中在下半部。
+        float spine = smoothstep(1.04, 1.49, abs(vArchiveAcross));
+        // 侧视时，靠近底光的窄边透亮，背向光源的上表面承接前排的柔影。
+        float sideView = (1.0 - archiveLens.y) * (1.0 - archiveRead.z);
+        float upper = smoothstep(-.56, .97, vArchiveHeight);
+        float back = smoothstep(-1.47, 1.50, vArchiveAcross);
+        float block = mix(.30 + .64 * upper, .55 + .79 * back, vArchiveUp);
+        block *= sideView * (1.0 - .91 * (1.0 - upper) * spine);
+        gl_FragColor.rgb *= vec3(1.0) - vec3(.133, .164, .186) * block;
+        float corner = (1.0 - smoothstep(0.0, .16, abs(vArchiveHeight - .915))) * spine;
+        float edgeScatter = (.32 * corner + .48 * (1.0 - upper) * spine) * sideView;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, .981, .919), edgeScatter);
+        float slit = spine * (1.0 - smoothstep(.23, 1.045, vArchiveHeight));
+        float reflection = bevel * mix(.065, .26, archiveLens.w);
+        float transmission = vArchiveLight * (slit * 0.49 + reflection);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, .815, .54), transmission);
+        // 亮缝位于真实的下缘，并在相邻两档的上边留下反射。
+        float rail = 1.0 - smoothstep(-.990, -.875, vArchiveHeight);
+        float adjacent = (1.0 - smoothstep(.45, 1.05, vArchiveRange.x)) * bevel;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, .957, .807),
+          archiveRead.x * mix(rail, .70 * adjacent, arrayPart));
+      #else
+        // 侧视时仅保留螺钉的亮面，贴近后再交还金属本色。
+        float pin = smoothstep(0.0, 0.6, vArchiveRange.z) * (1.0 - archiveLens.y) * (1.0 - archiveRead.z);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, .981, .919), .78 * pin);
+      #endif
+      // 转向最快时在画面外围收一点微反差。中央焦点和编号始终清晰。
+      float vertical = 1.0 - gl_FragCoord.y * archiveLens.x;
+      float peripheral = smoothstep(.17, .61, length(vec2(across - .44, vertical - .45)));
+      veil += (1.0 - veil) * peripheral * archiveLens.w * .17;
+      // 回涌时近左侧透光，右下方仍在高列背光处。沿斜向构图保留一片连续的阴影。
+      float diagonal = across + 0.32 * (vertical - .51);
+      float wall = smoothstep(.23, .61, diagonal) * smoothstep(.20, .64, vertical);
+      float fill = (1.0 - smoothstep(.13, .46, diagonal)) * mix(.20, 1.0, away);
+      #ifdef ARCHIVE_GLASS
+        fill *= 1.0 - ink;
+      #endif
+      gl_FragColor.rgb *= 1.0 - 0.12 * wall * archiveLens.y;
+      veil += (1.0 - veil) * fill * .50 * archiveLens.y;
+      veil += (1.0 - veil) * arrayPart * archiveRead.y;
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, air, veil);
+      if (reveal < 1.0) {
+        float delay = 0.23 * smoothstep(0.0, 7.0, abs(depth + 1.35));
+        float front = mix(-0.22, 1.49, pow(reveal, 0.57));
+        float exposure = smoothstep(-0.21, 0.21, front - across - delay + 0.05);
+        vec3 paper = mix(fogColor, vec3(1.0), 0.24 * (1.0 - reveal));
+        gl_FragColor.rgb = mix(paper, gl_FragColor.rgb, exposure * smoothstep(0.0, 0.17, reveal));
+      }
     `);
   };
 }
@@ -168,6 +276,7 @@ function frostGlass(material, frost, isHero = false) {
       #endif
     `);
     shader.fragmentShader = (isHero ? '#define ARCHIVE_HERO_FROST\n' : '') + `
+      #define ARCHIVE_GLASS
       flat varying vec2 vArchiveTiles;
       varying float vArchiveFront;
       uniform sampler2D archiveFrostAtlas;
@@ -183,9 +292,9 @@ function frostGlass(material, frost, isHero = false) {
       }
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float glassFace = smoothstep(0.80, 0.99, vArchiveFace);
-      float scatter = (1.0 - smoothstep(-0.91, 0.41, vArchiveHeight)) * (0.63 + 0.37 * rimSurface);
-      outgoingLight += scatter * (vec3(0.16, 0.19, 0.22) * whiteFill
-        + vec3(0.34, 0.18, 0.07) * vArchiveLight);
+      float scatter = (1.0 - smoothstep(-0.70, 0.83, vArchiveHeight)) * (0.52 + 0.48 * rimSurface);
+      outgoingLight += scatter * (vec3(0.28, 0.30, 0.34) * whiteFill
+        + vec3(0.79, 0.38, 0.12) * vArchiveLight);
       vec2 faceUV = vec2(vArchiveAcross / 3.0 + .5, .5 - vArchiveHeight / 2.05);
       #ifdef ARCHIVE_HERO_FROST
         float drift = .016 * sin(faceUV.x * 26.0) + .008 * sin(faceUV.x * 57.0 + faceUV.y * 10.0);
@@ -193,13 +302,20 @@ function frostGlass(material, frost, isHero = false) {
           clamp(faceUV.y, 0.0, 1.0) + drift);
         if (glassCoverage <= 0.0) discard;
       #endif
+      float ink = 0.0;
       if (vArchiveFront > .80) {
+        // 投影越小，印字与浮雕细线越容易闪动。用纹理足迹衰减对比，保留焦点编号。
+        float footprint = length(fwidth(faceUV));
+        float fineDetail = 1.0 - smoothstep(.009, .031, footprint);
+        float priority = 1.0 - smoothstep(.02, 1.52, vArchiveRange.x);
+        float detail = mix(.008 + .032 * fineDetail, 1.0, priority);
         vec4 outline = texture2D(archiveFrostAtlas, archiveTileUV(faceUV, vArchiveTiles.x, archiveFrostGrid));
-        outgoingLight *= mix(vec3(1.0), outline.rgb * .76 + .18, outline.a * glassFace);
+        outgoingLight *= mix(vec3(1.0), outline.rgb * .76 + .18, outline.a * glassFace * detail);
         vec2 badgeUV = (faceUV - vec2(.085, .073)) / vec2(.342, .114);
         if (all(greaterThan(badgeUV, vec2(0.0))) && all(lessThan(badgeUV, vec2(1.0)))) {
           vec4 badge = texture2D(archiveNumberAtlas, archiveTileUV(badgeUV, vArchiveTiles.y, archiveNumberGrid));
-          outgoingLight = mix(outgoingLight, badge.rgb * 1.38, badge.a * glassFace);
+          ink = badge.a * glassFace * detail;
+          outgoingLight = mix(outgoingLight, badge.rgb * 1.38, ink);
         }
       }
       #include <opaque_fragment>
@@ -302,7 +418,7 @@ export const archiveFileNumber = (category, index) =>
 export class ArchiveScene {
   constructor(host, groups, onSelect, onEntryFrame = () => {}) {
     Object.assign(this, { host, groups, onSelect, onEntryFrame, category: 0, index: 0, cursor: 0, depth: 0,
-      waveElapsed: WAVE_DURATION, entryElapsed: ENTRY_DURATION, active: false,
+      waveElapsed: WAVE_DURATION, switchGain: 1, entryElapsed: ENTRY_DURATION, active: false,
       idleArmed: false, idleElapsed: 0, idleWeight: 0, arrayObscured: false, arrayInView: true,
       motionOff: matchMedia('(prefers-reduced-motion: reduce)').matches,
       extracting: false, previewing: false, elapsed: 0, aspect: 1, last: null, frames: 0,
@@ -432,7 +548,7 @@ export class ArchiveScene {
         frame: { color: 0xd4cabb, metalness: .14, roughness: .39 },
         core: { color: 0xe2dccc, metalness: .26, roughness: .32 },
         rail: { color: 0xc0a075, metalness: .56, roughness: .27 },
-        screw: { color: 0x68675f, metalness: .64, roughness: .25 },
+        screw: { color: 0x9c958a, metalness: .45, roughness: .38 },
         relief: { color: 0x8f8673, metalness: .20, roughness: .48 },
         accent: { color: 0x9e8358, metalness: .38, roughness: .36 },
         glyph: { color: 0x686354, metalness: .12, roughness: .49 },
@@ -460,6 +576,7 @@ export class ArchiveScene {
         detail.castShadow = name !== 'glass';
         detail.receiveShadow = true;
         this.hero.add(detail);
+        if (name === 'frame') this.heroFrame = detail;
         if (name === 'screw') {
           this.screws = [6, 10].map(segments => {
             const mesh = makeArrayPart(name, arrayScrews(T, geometry, segments), material);
@@ -498,6 +615,12 @@ export class ArchiveScene {
         if (name !== 'ring' && name !== 'core' && name !== 'glass') addPart(name, modelGeometry(T, data));
       }
       addPart('glass', frostGeometry);
+      this.optics = { value: new T.Vector4() };
+      this.lens = { value: new T.Vector4() };
+      this.readLight = { value: new T.Vector3() };
+      const materials = new Set([floorMaterial]);
+      for (const part of [...this.hero.children, ...this.meshes, ...this.screws]) materials.add(part.material);
+      for (const material of materials) applyArchiveAir(material, this.optics, this.lens, this.readLight);
       this.addCover = (key, variant) => {
         const group = new T.Group();
         group.visible = false;
@@ -597,7 +720,7 @@ export class ArchiveScene {
     this.fallback = false;
     this.resize();
     if (drawNow && this.active && this.sized) {
-      this.drawWebGL(sampleArchiveEntry(this.entryElapsed), sampleArchiveExtraction(0));
+      this.drawWebGL(this.entryPose(), sampleArchiveExtraction(0));
     }
     this.host.dataset.renderer = 'webgl';
     this.host.dataset.instances = String(this.grid.length);
@@ -680,15 +803,43 @@ export class ArchiveScene {
   }
 
   resize() {
-    if (!this.renderer || this.fallback) return;
     const { width, height } = this.host.getBoundingClientRect();
     if (!width || !height) return;
+    this.resized = true;
+    this.stacked = getComputedStyle(this.host).getPropertyValue('--archive-stacked').trim() === '1';
+    if (this.fallback) {
+      // 峰顶上缘高于原点约 225px，再为缩放后的切档波和确认抬动留出空间。
+      const scale = Math.min(1, height / 345);
+      const space = this.stacked ? 12 - height * .52 : 22 - height * .48;
+      const shift = Math.max(0, 245 * scale + space);
+      this.switchGain = switchGain(height / (70 * scale));
+      this.host.style.setProperty('--fallback-fit', scale.toFixed(4));
+      this.host.style.setProperty('--fallback-shift', shift + 'px');
+      this.host.style.setProperty('--fallback-fit-max', String(height / 180));
+      this.requestFrame();
+      return;
+    }
+    if (!this.renderer) return;
     this.renderer.setSize(width, height);
+    this.viewportWidth = width;
     this.sized = true;
     this.aspect = width / height;
-    this.narrow = width < 700;
+    this.framing = this.stacked ? .73 + .27 * smooth(1, 2, this.aspect) : 1;
+    this.switchGain = switchGain(sampleArchiveEntry(ENTRY_DURATION).camera.width * this.framing / this.aspect);
     this.drawnHero = null;
     this.requestFrame();
+  }
+
+  // 预览提示指向已绘出的盖板右上角。窄屏的说明在画布下方，无需延长线。
+  previewCorner() {
+    if (this.stacked) return null;
+    if (this.fallback) return this.host.querySelector('.fallback-file.selected')?.getBoundingClientRect();
+    if (!this.drawnHero) return null;
+    const { geometry, matrixWorld } = this.heroFrame ?? this.heroGlass;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const corner = geometry.boundingBox.max.clone().applyMatrix4(matrixWorld).project(this.camera);
+    const view = this.host.getBoundingClientRect();
+    return { right: view.left + view.width * (1 + corner.x) / 2, top: view.top + view.height * (1 - corner.y) / 2 };
   }
 
   refreshTheme() {
@@ -780,9 +931,9 @@ export class ArchiveScene {
   interruptWaves() {
     if (!this.canSelect) return;
     this.rendererLocked = true;
-    if (this.entering && !this.entryWaveInterrupted) {
+    if (this.entering && this.interruptedAt == null) {
       this.entrySettle = { at: this.entryElapsed, elapsed: 0 };
-      this.entryWaveInterrupted = true;
+      this.interruptedAt = this.entryElapsed;
     }
     this.idleWeight = 0;
   }
@@ -803,7 +954,7 @@ export class ArchiveScene {
     this.entryPending = true;
     this.entryOrigin = { column: this.navigation.column, rows: [...this.navigation.cursors] };
     this.entrySettle = null;
-    this.entryWaveInterrupted = false;
+    this.interruptedAt = null;
     this.idleElapsed = this.idleWeight = 0;
     this.idleArmed = !this.motionOff;
     this.pressedHit = this.releasedHit = null;
@@ -816,6 +967,7 @@ export class ArchiveScene {
     if (!this.rendererLocked) this.showWebGL();
     this.rendererLocked ||= lockRenderer;
     this.entryElapsed = ENTRY_DURATION;
+    this.interruptedAt = null;
     this.entryPending = false;
     this.entrySettle = null;
     this.idleArmed = false;
@@ -823,7 +975,7 @@ export class ArchiveScene {
     this.waveElapsed = WAVE_DURATION;
     this.navigation.snap();
     this.pressedHit = this.releasedHit = null;
-    if (this.fallback) this.drawFallback(sampleArchiveEntry(this.entryElapsed), this.extractionPose());
+    if (this.fallback) this.drawFallback(this.entryPose(), this.extractionPose());
     this.setPhase('array');
     this.requestFrame();
   }
@@ -963,29 +1115,40 @@ export class ArchiveScene {
     this.onSelect(category, index, rowTravel, columnTravel);
   }
 
+  entryPose() {
+    return sampleArchiveEntry(this.entryElapsed, this.interruptedAt);
+  }
+
   filePose(column, category, logicalRow, lightScale = 0, extraction) {
     // 隆起中心跟随实际移动位置，使旧选择回落、新选择升起保持连续。
     const columnDistance = column - this.navigation.columnPosition;
     const rowDistance = logicalRow - this.navigation.depths[category];
     const distance = Math.hypot(columnDistance * 2.4, rowDistance);
     const focus = selectionLift(rowDistance, columnDistance);
-    const warm = lightScale * sampleUnderlight(this.entryElapsed, columnDistance, rowDistance - (this.cursor - this.depth));
+    const settle = this.entrySettle;
+    const blend = settle ? smooth(0, WAVE_SETTLE, settle.elapsed) : 1;
+    const lightTime = this.interruptedAt == null ? this.entryElapsed : ENTRY_DURATION;
+    let warm = lightScale * sampleUnderlight(lightTime, columnDistance, rowDistance);
+    if (settle) {
+      // 按下时留下的那束光在原位退去，新光跟随文件的实际位置，无需再次扫过整列。
+      const oldWarm = sampleUnderlight(settle.at, column - this.entryOrigin.column, logicalRow - this.entryOrigin.rows[category]);
+      warm = (1 - blend) * lightScale * oldWarm + blend * warm;
+    }
     if (this.motionOff) return { height: focus, edge: 0, warm };
     const ripple = extraction?.rippleWeight
       ? extraction.rippleWeight * sampleReadRipple(extraction.rippleAge, Math.hypot((column - this.navigation.column) * 2.4, logicalRow - this.navigation.cursors[category]))
       : 0;
-    const switchLift = selectionWave(this.waveElapsed, distance) + ripple;
+    const switchLift = this.switchGain * selectionWave(this.waveElapsed, distance) + ripple;
     if (this.idleWeight) {
       const idle = sampleIdleMotion(this.idleElapsed, columnDistance, rowDistance);
       return { height: focus + switchLift + idle.height * this.idleWeight, edge: idle.edge * this.idleWeight, warm };
     }
-    const settle = this.entrySettle;
-    if (!settle && (!this.entering || this.entryWaveInterrupted)) return { height: focus + switchLift, edge: 0, warm };
+    if (!settle && (!this.entering || this.interruptedAt != null)) return { height: focus + switchLift, edge: 0, warm };
     const x = column - this.entryOrigin.column;
     const z = logicalRow - this.entryOrigin.rows[category];
     const wave = sampleArrayMotion(settle?.at ?? this.entryElapsed, x, z);
-    const blend = settle ? smooth(0, WAVE_SETTLE, settle.elapsed) : 0;
-    return { height: wave.height * (1 - blend) + focus * blend + switchLift, edge: wave.edge * (1 - blend), warm };
+    const weight = settle ? 1 - blend : 1;
+    return { height: wave.height * weight + focus * (1 - weight) + switchLift, edge: wave.edge * weight, warm };
   }
 
   fileHeight(column, category, logicalRow) {
@@ -1058,8 +1221,10 @@ export class ArchiveScene {
     if (this.returnMotion) this.returnMotion.elapsed += dt;
     const extraction = this.extractionPose();
     const { close } = extraction;
-    const presentation = sampleArchiveEntry(this.entryElapsed);
+    const presentation = this.entryPose();
     this.host.style.setProperty('--archive-halo', (presentation.halo * (1 - close * .64)).toFixed(3));
+    this.host.style.setProperty('--archive-motion', presentation.motion.toFixed(3));
+    this.host.style.setProperty('--archive-focus', (1 - close).toFixed(3));
     if (this.fallback && this.webglReady && !this.busy && !this.readRequest && this.arrayInView && !this.arrayObscured) {
       this.showWebGL({ drawNow: false });
     }
@@ -1067,9 +1232,10 @@ export class ArchiveScene {
     else this.drawFallback(presentation, extraction);
     this.host.dataset.frames = String(++this.frames);
     this.setPhase(this.phase());
-    if (publishEntry) {
+    if (publishEntry || this.resized) {
       this.entryPending = false;
-      this.onEntryFrame(presentation);
+      this.onEntryFrame(presentation, this.resized);
+      this.resized = false;
     }
     if (this.extracting && this.elapsed >= EXTRACTION_DURATION) this.completeExtraction();
     if (this.returnMotion && this.returnMotion.elapsed >= this.returnMotion.duration) this.completeReturn();
@@ -1090,6 +1256,10 @@ export class ArchiveScene {
     const entry = presentation.camera;
     const lightScale = 1 - close * .90;
     const columnPitch = COLUMN_PITCH * presentation.columnScale;
+    this.optics.value.set(presentation.reveal, 1 / this.renderer.domElement.width, entry.distance, close);
+    this.lens.value.set(1 / this.renderer.domElement.height, presentation.shadow * (1 - close),
+      -presentation.crestRow * ROW_PITCH, presentation.motion);
+    this.readLight.value.set(extraction.slit, extraction.retreat, lift);
     this.floorLight.value = presentation.floorLight * lightScale;
     if (this.lastReveal !== presentation.reveal) {
       this.world.fog.color.copy(this.warmAir).lerp(this.clearAir, presentation.reveal);
@@ -1107,16 +1277,22 @@ export class ArchiveScene {
     const heroY = ARRAY_HEIGHT + heroPose.height * (1 - lift) + lift * CLOSEUP_HEIGHT + .14 * confirmLift;
     const yaw = entry.yaw * DEGREE;
     const pitch = entry.pitch * DEGREE;
-    const arrayWidth = entry.width * (this.narrow ? .73 : 1);
-    const offset = arrayWidth * entry.offset * (this.narrow ? .44 : 1);
-    this.target.set(offset * Math.cos(yaw), entry.height + lift * 2.7, -offset * Math.sin(yaw) - .22);
+    // 在相机目标平面上留出峰顶投影（含待机波约 3.4 单位）和上下留白。
+    // 竖屏收窄横向视野，矮横屏先限制放大倍数，再上移取景中心。射线拾取沿用同一投影。
+    const arrayWidth = Math.max(entry.width * this.framing, 4.65 * this.aspect);
+    const headroom = Math.max(0, 3.42 - .455 * arrayWidth / this.aspect);
+    const offset = arrayWidth * entry.offset * (this.stacked ? .44 : 1);
+    const follow = this.stacked ? 2.32 : 2.88;
+    this.target.set(offset * Math.cos(yaw), entry.height + lift * follow + headroom, -offset * Math.sin(yaw) - .22);
     const horizontal = entry.distance * Math.cos(pitch);
     this.cameraPosition.set(
       this.target.x + horizontal * Math.sin(yaw),
       this.target.y + entry.distance * Math.sin(pitch),
       this.target.z + horizontal * Math.cos(yaw),
     );
-    this.target.lerp(this.dummy.position.set(heroX + (this.narrow ? 0 : .55), heroY, heroZ), close);
+    // 窄桌面向右多留出简介空间。横幅下的画布扩展部分不计入特写的可见高度。
+    const side = this.stacked ? 0 : .55 + .31 * (1 - smooth(920, 1_200, this.viewportWidth));
+    this.target.lerp(this.dummy.position.set(heroX + side, heroY - (this.stacked ? 0 : .21), heroZ), close);
     this.cameraPosition.lerp(this.dummy.position.set(
       heroX - 2.6 * (1 - straighten) + .32 * straighten,
       heroY + 1.42 - .72 * straighten, heroZ + 6.5,
@@ -1169,7 +1345,7 @@ export class ArchiveScene {
     this.coverLabel.visible = frostReveal > 0 && labelOpacity > 0;
     this.labelMaterial.opacity = labelOpacity;
     // 用目标平面上的横向取景宽度换算视角，让前后的文件保留透视差。
-    const closeWidth = this.narrow ? Math.max(4.5, 2.75 * this.aspect) : 5.3 * Math.max(1, this.aspect / 1.7);
+    const closeWidth = this.stacked ? Math.max(4.5, 2.85 * this.aspect) : Math.max(5.52, 3.64 * this.aspect);
     const width = arrayWidth * (1 - close) + closeWidth * close;
     this.camera.aspect = this.aspect;
     this.camera.fov = 2 * Math.atan(width / (2 * this.aspect * this.cameraPosition.distanceTo(this.target))) / DEGREE;
@@ -1210,8 +1386,9 @@ export class ArchiveScene {
       const [outline, badge] = frost.children;
       this.fallbackCards.push({ button, col, row, art, name, outline, badge });
     }
-    this.drawFallback(sampleArchiveEntry(this.entryElapsed), this.extractionPose());
+    this.drawFallback(this.entryPose(), this.extractionPose());
     this.host.replaceChildren(field);
+    this.resize();
     this.requestFrame();
   }
 
@@ -1220,7 +1397,10 @@ export class ArchiveScene {
     const { camera } = presentation;
     const light = 1 - close * .90;
     this.updateFallback(light, extraction);
-    this.host.style.setProperty('--fallback-lift', `${-(lift * 150 * (1 - close) + confirmLift * 9)}px`);
+    this.host.style.setProperty('--fallback-lift', `${-(lift * 150 * (1 - smooth(0, .74, close)) + confirmLift * 9)}px`);
+    this.host.style.setProperty('--archive-slit', extraction.slit.toFixed(4));
+    this.host.style.setProperty('--archive-retreat', extraction.retreat.toFixed(4));
+    this.host.style.setProperty('--archive-separation', lift.toFixed(4));
     this.host.style.setProperty('--fallback-close', close.toFixed(4));
     this.host.style.setProperty('--fallback-zoom', String(12.1 / camera.width * (1 + close * .8)));
     this.host.style.setProperty('--fallback-yaw', `${-camera.yaw * (1 - close) + 19 * close * (1 - straighten)}deg`);

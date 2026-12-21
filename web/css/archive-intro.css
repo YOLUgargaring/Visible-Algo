@@ -9,10 +9,23 @@
 .va-mark-v { --draw: var(--mark-stroke-0, 1); }
 .va-mark-a { --draw: var(--mark-stroke-1, 1); }
 .va-mark-bar { --draw: var(--mark-stroke-2, 1); }
-.va-mark-node { fill: var(--intro-node); }
+.va-mark-node {
+  fill: color-mix(in srgb, var(--base, var(--intro-node)), var(--intro-accent) calc(100% * var(--pulse, 0)));
+}
 .va-mark-input { opacity: var(--mark-node-0, 1); }
 .va-mark-state { opacity: var(--mark-node-1, 1); }
-.va-mark-output { fill: var(--intro-node-active); opacity: var(--mark-node-2, 1); }
+.va-mark-output { --base: var(--intro-node-active); opacity: var(--mark-node-2, 1); }
+.va-mark-input, .intro-pulses circle:nth-child(1) { --pulse: var(--mark-pulse-0, 0); }
+.va-mark-state, .intro-pulses circle:nth-child(2) { --pulse: var(--mark-pulse-1, 0); }
+.va-mark-output, .intro-pulses circle:nth-child(3) { --pulse: var(--mark-pulse-2, 0); }
+.intro-pulses circle {
+  stroke: var(--intro-accent);
+  stroke-width: 1.2;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(calc(.65 + .7 * var(--pulse)));
+  opacity: var(--pulse);
+}
 
 .intro {
   --intro-left: max(clamp(18px, 3.7vw, 72px), calc(12px + env(safe-area-inset-left, 0px)));
@@ -31,24 +44,31 @@
 }
 
 .intro-surface {
-  --reveal-edge: calc((100% + 34px) * var(--handoff, 0));
   position: absolute;
   inset: 0;
   z-index: -1;
   isolation: isolate;
   background: var(--intro-surface-background);
-  mask-image: linear-gradient(90deg, transparent calc(var(--reveal-edge) - 34px), #000 var(--reveal-edge));
+  opacity: max(0, calc(1 - 3.7 * var(--handoff, 0)));
+}
+
+/* 无 WebGL 时保留同方向的柔和开场，布局与操作时钟保持一致。 */
+.intro[data-handoff="css"] .intro-surface {
+  --edge: calc(164% * var(--handoff, 0));
+  opacity: 1;
+  mask-image: radial-gradient(ellipse 100% 155% at 0% 49%, transparent calc(var(--edge) - 54%), black var(--edge));
 }
 
 .intro-surface::before {
+  --ring-color: color-mix(in srgb, var(--intro-line) calc(100% * var(--intro-ring, 1)), transparent);
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(circle at 50% 49%, transparent calc(min(30vw, 35vh) - 1px), var(--intro-line) min(30vw, 35vh), transparent calc(min(30vw, 35vh) + 1px)),
+    radial-gradient(circle at 50% 49%, transparent calc(min(30vw, 35vh) - 1px), var(--ring-color) min(30vw, 35vh), transparent calc(min(30vw, 35vh) + 1px)),
     linear-gradient(90deg, transparent calc(12% - .5px), var(--intro-line) 12%, transparent calc(12% + .5px), transparent calc(88% - .5px), var(--intro-line) 88%, transparent calc(88% + .5px));
-  opacity: .2;
+  opacity: calc(.2 * (1 - var(--intro-wash, 0)));
   pointer-events: none;
 }
 
@@ -56,8 +76,8 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: var(--intro-glow);
-  opacity: calc(.76 * var(--handoff, 0));
+  background: color-mix(in srgb, var(--intro-glow) 34%, white);
+  opacity: calc(.92 * var(--intro-wash, 0));
 }
 
 .intro.exit { opacity: calc(1 - var(--intro-exit, 0)); filter: blur(calc(12px * var(--intro-exit, 0))); }
@@ -69,14 +89,31 @@ body.is-booting { overflow: hidden; }
 .is-booting #workspace { visibility: hidden; }
 
 .is-booting.is-archive-handoff #archive { visibility: visible; }
+.is-booting.is-archive-handoff .terminal-header {
+  visibility: visible;
+  opacity: var(--header-enter, 0);
+}
+.is-booting.is-archive-handoff .header-tools { visibility: hidden; }
 .is-booting.is-intro-exit .terminal-header,
 .is-booting.is-intro-exit #workspace { visibility: visible; }
 .intro[data-handoff] { pointer-events: none; }
 .intro[data-handoff] .intro-controls { pointer-events: auto; }
+.intro[data-handoff] .intro-corner-brand { opacity: calc(1 - var(--corner-exit, 0)); }
+.intro[data-handoff] .intro-corner-source { opacity: calc(1 - var(--handoff, 0)); }
+.intro[data-handoff] .intro-progress {
+  opacity: calc(1 - var(--title-exit, 0));
+  transform: scaleX(calc(1 - .7 * var(--title-exit, 0)));
+  transform-origin: right center;
+}
 .intro[data-handoff] .intro-welcome {
-  opacity: calc(1 - var(--handoff, 0));
-  filter: blur(calc(7px * var(--handoff, 0)));
-  transform: translate(-50%, -50%) scale(calc(1 - .27 * var(--handoff, 0)));
+  --retreat: var(--title-exit, 0);
+  opacity: calc(1 - var(--retreat));
+  filter: blur(calc(3px * var(--retreat)));
+  transform: translate(-50%, -50%) scale(calc(1 - .38 * var(--retreat)));
+  color: color-mix(in srgb, var(--intro-ink), #5aabad calc(85% * var(--retreat)));
+}
+.intro[data-handoff] .intro-welcome-strip {
+  background: color-mix(in srgb, var(--intro-ink), #5aabad calc(85% * var(--retreat)));
 }
 
 .intro-request {
@@ -106,6 +143,7 @@ body.is-booting { overflow: hidden; }
 
 .intro-mark svg {
   display: block;
+  overflow: visible;
   width: 100%;
   aspect-ratio: 116 / 66;
   margin-bottom: 9px;
@@ -204,7 +242,7 @@ body.is-booting { overflow: hidden; }
   position: absolute;
   z-index: 2;
   right: var(--intro-right);
-  bottom: var(--intro-bottom);
+  top: max(8px, calc(var(--intro-top) - 9px));
   display: flex;
   align-items: center;
   gap: 16px;
@@ -235,6 +273,11 @@ body.is-booting { overflow: hidden; }
 .skip-intro span { margin-left: 6px; }
 .skip-intro:hover { color: var(--intro-accent); }
 
+@media (max-width: 360px) {
+  .intro-controls { gap: 8px; }
+  .intro-progress-track { display: none; }
+}
+
 .intro-scan {
   position: absolute;
   inset: 0;
@@ -245,12 +288,14 @@ body.is-booting { overflow: hidden; }
   --brand-edge: calc(var(--intro-left) + clamp(112px, 14.5vw, 202px) + 8px);
   --brand-floor: calc(var(--intro-top) + clamp(50px, 5.1vw, 65px) + 8px);
   --controls-edge: calc(100% - var(--intro-right) - max(148px, 12vw) - 8px);
+  --controls-floor: calc(var(--intro-top) + 48px);
   --controls-ceiling: calc(100% - var(--intro-bottom) - 78px);
   position: absolute;
   inset: 0;
   /* 为角标与跳过控件留出空间，视口其余边缘仍可掠入扫描弧。 */
   clip-path: polygon(
-    var(--brand-edge) 0, 100% 0,
+    var(--brand-edge) 0, var(--controls-edge) 0,
+    var(--controls-edge) var(--controls-floor), 100% var(--controls-floor),
     100% var(--controls-ceiling), var(--controls-edge) var(--controls-ceiling),
     var(--controls-edge) 100%, 0 100%,
     0 var(--brand-floor), var(--brand-edge) var(--brand-floor)
@@ -338,16 +383,17 @@ body.is-booting { overflow: hidden; }
 
 .intro-welcome-flash {
   position: absolute;
-  top: 0;
+  z-index: 1;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
-  padding: .32em .72em;
-  font-size: clamp(12px, 1.25vw, 17px);
-  line-height: 1.15;
-  letter-spacing: .12em;
-  white-space: nowrap;
-  opacity: var(--welcome-flash, 0);
+  inline-size: clamp(128px, 18vw, 420px);
+  block-size: calc(100% + 22px);
+  padding-top: 11px;
+  transform: translate(-50%, -50%);
+  clip-path: inset(calc((1 - var(--welcome-flash, 0)) * 50%) 0);
 }
+/* 两个标题共用显字时钟，先展开完整的深色底，避免上升的裁切边先露出半行字。 */
+.intro-welcome-flash .intro-welcome-title { display: block; transform: none; }
 
 .intro-welcome-title {
   font-size: clamp(21px, 2.55vw, 38px);
@@ -360,12 +406,14 @@ body.is-booting { overflow: hidden; }
 }
 
 .intro-welcome-strip {
+  position: relative;
   padding: .19em .52em .24em;
   font-size: clamp(19px, 2.35vw, 36px);
   line-height: 1.08;
   letter-spacing: .055em;
-  clip-path: inset(0 calc(100% * (1 - var(--welcome-strip, 0))) 0 0);
+  clip-path: inset(0 calc(50% * (1 - var(--welcome-strip, 0))));
 }
+.intro-welcome-strip span { opacity: var(--welcome-ink, 0); }
 
 .intro-welcome-mark {
   display: block;

@@ -4,6 +4,10 @@
 #archive .archive-visual{position:absolute;inset:0;z-index:-1;height:auto;margin:0;background:none;pointer-events:auto}
 #archive .archive-scene{inset:0;perspective:none;mask-image:none;overflow:hidden;touch-action:pan-y}
 #archive .archive-scene canvas{display:block;width:100%;height:100%}
+/* 降级阵列在外层合成后再柔化。filter 即使为 blur(0) 也会压平 preserve-3d 子树。 */
+#archive[data-scene-phase="enter"] .archive-scene[data-renderer="css"] {
+  filter: blur(calc(2.8px * var(--entry-softness, 0)));
+}
 #archive .archive-annotation{position:relative;z-index:2;pointer-events:none}
 #archive .archive-console{position:absolute;top:58px;bottom:64px;right:4%;width:290px;z-index:3;overflow-y:auto;overflow-x:hidden;padding:2px 8px 10px 14px;scrollbar-width:thin;pointer-events:auto;transition:opacity .5s,transform .7s;background:linear-gradient(90deg,rgb(var(--bg-rgb) / .067),rgb(var(--bg-rgb) / .91) 13%,rgb(var(--bg-rgb) / .93))}
 #archive .archive-copy{width:100%;max-width:none;padding:0;justify-content:flex-start;pointer-events:auto}
@@ -45,8 +49,18 @@
 #archive .archive-footer{position:relative;min-height:51px;background:linear-gradient(rgb(var(--bg-rgb) / .47),rgb(var(--bg-rgb) / .91));z-index:2;color:var(--muted)}
 #archive.is-extracting .scene-bottom{opacity:0}
 #archive.is-extracting .scene-caption{opacity:0}
-@media(min-width:901px){#archive.is-extracting .archive-annotation>span:first-child{visibility:hidden}}
-#archive .array-fallback{position:absolute;left:36%;top:48%;transform:scale(min(var(--fallback-zoom,1),var(--fallback-zoom-max,1.8))) rotateX(var(--fallback-tilt,-22deg)) rotateY(var(--fallback-yaw,52deg));transform-style:preserve-3d}
+#archive.is-extracting .archive-annotation>span:first-child{visibility:hidden}
+#archive .array-fallback {
+  --array-weight: calc(1 - var(--fallback-close, 0));
+  --fit: calc(1 - (1 - var(--fallback-fit, 1)) * var(--array-weight));
+  position: absolute;
+  left: 36%;
+  top: 48%;
+  transform: translateY(calc(var(--fallback-shift, 0px) * var(--array-weight) * var(--array-weight)))
+    scale(min(calc(var(--fallback-zoom, 1) * var(--fit)), var(--fallback-zoom-max, 1.8), var(--fallback-fit-max, 1.8)))
+    rotateX(var(--fallback-tilt, -22deg)) rotateY(var(--fallback-yaw, 52deg));
+  transform-style: preserve-3d;
+}
 #archive .archive-scene[data-renderer="css"]{perspective:1100px}
 #archive .fallback-file{--fallback-retreat:calc(var(--fallback-close,0)*380px);position:absolute;width:196px;height:134px;left:-98px;top:-67px;transform:translate3d(calc(var(--x)*var(--archive-column-scale,.93)*1px),var(--wave,0px),calc(var(--z)*1px - var(--fallback-retreat)));background:linear-gradient(115deg,#faf7ef,#d9d0bf);border:1px solid #e9e3d7;border-bottom:7px solid #b69b74;box-shadow:3px 5px 12px #54493236;text-align:left}
 #archive .fallback-file.selected{--fallback-retreat:0px;translate:0 var(--fallback-lift,0px);z-index:2}
@@ -70,10 +84,10 @@
 }
 #archive[data-scene-phase="enter"] .archive-annotation,#archive[data-scene-phase="enter"] .scene-caption,#archive[data-scene-phase="enter"] .scene-bottom,#archive[data-scene-phase="enter"] .archive-footer{opacity:0;visibility:hidden}
 @media(min-width:1600px){#archive .archive-console{width:320px;top:85px}#archive .archive-copy>h1{font-size:48px}#archive .chapter-description{margin:20px 0}#archive .file-info{padding-top:20px}#archive .chapter-tab{min-height:42px}}
-@media(max-height:800px) and (min-width:901px){#archive{min-height:600px}#archive .archive-console{top:42px;bottom:47px;width:282px}#archive .archive-copy>h1{font-size:34px}#archive .section-no{margin-top:12px}#archive .chapter-description{margin:9px 0;font-size:10px}#archive .file-info{padding-top:10px}#archive .file-info h2{font-size:17px}#archive .file-info p{font-size:10px;min-height:30px;margin-bottom:11px}#archive .access-button{padding:10px 14px}#archive .selection-controls{margin-top:10px}#archive .file-markers{margin:12px 0}#archive .chapter-heading{padding:8px 0}#archive .chapter-tab{min-height:31px;padding:5px 7px}#archive .archive-footer{min-height:42px}}
+@media(max-height:800px) and (width > 900px){#archive{min-height:600px}#archive .archive-console{top:42px;bottom:47px;width:282px}#archive .archive-copy>h1{font-size:34px}#archive .section-no{margin-top:12px}#archive .chapter-description{margin:9px 0;font-size:10px}#archive .file-info{padding-top:10px}#archive .file-info h2{font-size:17px}#archive .file-info p{font-size:10px;min-height:30px;margin-bottom:11px}#archive .access-button{padding:10px 14px}#archive .selection-controls{margin-top:10px}#archive .file-markers{margin:12px 0}#archive .chapter-heading{padding:8px 0}#archive .chapter-tab{min-height:31px;padding:5px 7px}#archive .archive-footer{min-height:42px}}
 @media(max-width:900px){#archive{height:calc(100dvh - 76px);min-height:740px;padding:0 5%}#archive .archive-console{right:4%;top:55px;bottom:58px;width:255px}#archive .archive-copy>h1{font-size:34px}#archive .section-no{margin-top:14px}#archive .chapter-description{display:none}#archive .file-info{margin-top:17px;padding-top:12px}#archive .scene-caption{left:5%;top:24px;font-size:6px}#archive .scene-caption>span:first-child{font-size:8px}#archive .scene-bottom{left:5%;bottom:60px;font-size:7px}#archive .scene-bottom>span:last-child{display:none}#archive .file-filter{position:fixed;left:5%;right:5%;bottom:30px;width:auto}#archive .archive-footer{min-height:48px}#archive .array-fallback{left:20%;top:61%}}
 @media(max-width:480px){#archive .archive-console{width:224px;padding-left:12px;background:linear-gradient(90deg,rgb(var(--bg-rgb) / 0),rgb(var(--bg-rgb) / .9) 13%,rgb(var(--bg-rgb) / .94))}#archive .file-info h2{font-size:17px}#archive .file-info p{font-size:10px}#archive .eyebrow{font-size:6px;letter-spacing:.3px}#archive .chapter-tab strong{font-size:10px}#archive .scene-caption{gap:5px}#archive .scene-caption>span:last-child{font-size:5px}#archive .scene-bottom{max-width:40%;line-height:1.6;border:0}}
-@media(max-height:800px) and (min-width:901px){#archive .archive-console{top:34px;bottom:43px}#archive .section-no{margin-top:8px}#archive .chapter-description{margin:6px 0;line-height:1.7}#archive .file-markers{margin:7px 0}#archive .file-info p{min-height:28px;margin-bottom:8px}}
+@media(max-height:800px) and (width > 900px){#archive .archive-console{top:34px;bottom:43px}#archive .section-no{margin-top:8px}#archive .chapter-description{margin:6px 0;line-height:1.7}#archive .file-markers{margin:7px 0}#archive .file-info p{min-height:28px;margin-bottom:8px}}
 
 /* 特写落定后可持续查阅；只有两个明确的入口改变当前视图。 */
 #archive.is-extracting .archive-copy>:not(.file-info),#archive.is-extracting .file-markers,#archive.is-extracting .chapter-bar{display:none}
@@ -83,7 +97,9 @@
 #archive.is-extracting .file-info .micro{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;font-size:11px;line-height:1.5;letter-spacing:.65px}
 #archive #selected-number{color:var(--archive-accent);font:bold 13px var(--mono);letter-spacing:.6px}
 #archive.is-extracting .file-info h2{font-size:clamp(22px,1.9vw,28px);line-height:1.45;margin:12px 0 16px;overflow-wrap:anywhere;text-wrap:balance}
-#archive .file-info h2:focus{outline:none}
+#archive .file-info h2:focus:not(:focus-visible){outline:none}
+#archive .file-info h2:focus-visible{outline:2px solid var(--archive-accent);outline-offset:3px}
+#archive :is(button, h2[tabindex]) { scroll-margin-block: 9px; }
 #archive.is-extracting .file-info p{display:block;font-size:17px;line-height:1.85;-webkit-line-clamp:unset;overflow:visible;max-width:none;min-height:0;margin:0 0 22px;overflow-wrap:anywhere}
 #archive .preview-enter{min-height:52px;padding:14px 18px}
 #archive .preview-enter>span:first-child{font-size:15px;letter-spacing:1px}
@@ -107,11 +123,29 @@
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(180deg, #fffdf7e6, transparent 21%, transparent 75%, #fffdf6ee),
-    linear-gradient(90deg, #fffaf1c4, transparent 18%, transparent 83%, #fffdf4bd),
-    radial-gradient(ellipse at 49% 53%, transparent 46%, #fffaf155 76%, #fffdf7e0 100%);
+    linear-gradient(180deg, var(--archive-fog-lit), transparent 23%, transparent 77%, var(--archive-fog-lit)),
+    linear-gradient(90deg, rgb(var(--bg-rgb) / .57), transparent 14%, transparent 77%, var(--archive-fog-lit)),
+    radial-gradient(ellipse at calc(45% - 5% * var(--archive-motion, 0)) 55%, transparent 50%, rgb(var(--bg-rgb) / .29) 75%, var(--archive-fog-lit) 100%);
   opacity: var(--archive-halo, .72);
   pointer-events: none;
+}
+
+/* 焦点外的薄雾只覆盖场景，文字和控件始终独立绘制。 */
+@supports (backdrop-filter: blur(1px)) and (mask-composite: intersect) {
+  #archive .archive-scene[data-renderer="webgl"]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    backdrop-filter: blur(clamp(1.5px, .17vw, 3px));
+    /* 入场也使用这层固定半径的薄雾，只收窄遮罩，避免再对整张 WebGL 画布做动态模糊。 */
+    --soft: var(--entry-softness, 0);
+    mask-image: radial-gradient(ellipse 30% 32% at 36% 24%, rgb(0 0 0 / var(--soft)) 24%, #000 84%),
+      linear-gradient(#000 9%, #000c 27%, rgb(0 0 0 / calc(.467 + .533 * var(--soft))) 48% 67%, #000 97%);
+    mask-composite: intersect;
+    opacity: calc((.84 + .16 * var(--archive-motion, 0)) * var(--archive-focus, 1));
+  }
 }
 
 #archive .scene-caption,
@@ -140,15 +174,33 @@
 
 #archive.is-extracting .fallback-file.selected {
   --rail-light: calc(var(--row-light, 0) * 52% + var(--edge-light, 0) * 18% + var(--fallback-confirm, 0) * 55%);
+  box-shadow: 0 4px 13px rgb(97 74 39 / .22), 0 6px 8px rgb(255 238 184 / var(--archive-slit, 0));
+}
+#archive .fallback-file:not(.selected) {
+  translate: 0 calc(100px * var(--archive-separation, 0));
+  opacity: calc(1 - var(--archive-retreat, 0));
+}
+
+/* CSS 回退也按实际列距和纵深消隐。只混合卡面颜色，保持原来的遮挡、拾取和编号层次。 */
+#archive .fallback-file::after {
+  content: "";
+  position: absolute;
+  inset: -1px -1px -7px;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--archive-fog);
+  opacity: clamp(0, calc(var(--x) / 420 - var(--z) / 630), .91);
+}
+#archive .fallback-index {
+  opacity: clamp(.22, calc(1 - max(var(--z), -1 * var(--z)) / 145 - max(var(--x), -1 * var(--x)) / 350), 1);
 }
 
 #archive .archive-guide {
-  --controls-shown: var(--entry-controls, 1);
   position: absolute;
   z-index: 3;
   isolation: isolate;
   right: 4%;
-  top: calc(42% * (1 - var(--controls-shown)) + 12px * var(--controls-shown));
+  top: calc(42% * (1 - var(--guide-dock, 1)) + 12px * var(--guide-dock, 1));
   display: flex;
   align-items: center;
   gap: 11px;
@@ -197,13 +249,72 @@
 
 #archive-guide-text { opacity: var(--guide-text, 1); }
 
-@media (min-width: 901px) {
+/* 先让操作可用，再让色块和次要文字随回涌显现。文字、焦点与按钮尺寸始终保留。 */
+#archive[data-guidance] .chapter-tab.active {
+  background: color-mix(in srgb, var(--archive-active) calc(100% * var(--entry-emphasis, 0)), transparent);
+}
+#archive[data-guidance] :is(.chapter-description, .archive-footer, .chapter-tab small, .selection-hint) {
+  opacity: calc(.28 + .72 * var(--entry-emphasis, 0));
+}
+#archive[data-guidance] .access-button:not(:hover) {
+  background: color-mix(in srgb, var(--archive-control) calc(71% + 29% * var(--entry-emphasis, 0)), var(--archive-control-text));
+  transition: transform .2s;
+}
+#archive[data-guidance="preview"] #archive-guide-text {
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+  opacity: var(--entry-preview);
+}
+@media (width > 900px) {
+  #archive[data-guidance] .archive-guide-line::before {
+    content: "";
+    position: absolute;
+    right: 100%;
+    top: 0;
+    width: var(--preview-length, 0px);
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--archive-accent) 20%, var(--archive-accent));
+    transform: rotate(var(--preview-angle, 0rad)) scaleX(var(--entry-preview, 0));
+    transform-origin: right;
+    opacity: calc(.75 * var(--entry-preview, 0));
+  }
+}
+
+@media (width > 900px) {
+  /* 细线从右向内探出，文字退去后，端点与短线一起收进标题栏。 */
+  #archive[data-scene-phase="enter"] .archive-guide {
+    --dock: var(--guide-dock, 0);
+    --lead: calc(1 - var(--dock));
+    right: calc(4% * var(--dock));
+    width: calc(46% * var(--lead) + clamp(238px, 22.4vw, 320px) * var(--dock));
+    padding-left: calc(12px + 43px * var(--dock));
+  }
+  #archive[data-scene-phase="enter"] .archive-guide::before {
+    background: linear-gradient(90deg, transparent, var(--archive-guide-bg) 2%, var(--archive-guide-bg) 18%, transparent 36%);
+    opacity: calc(.8 * var(--guide-text, 0));
+  }
+  #archive[data-scene-phase="enter"] .archive-guide-line {
+    position: absolute;
+    right: calc((100% - 44px) * var(--dock));
+    top: calc(50% + 17px * var(--lead));
+    width: calc((100% - 6px) * var(--lead) + 38px * var(--dock));
+    transform-origin: right center;
+  }
+  #archive[data-scene-phase="enter"] .archive-guide-line::after {
+    right: calc((100% - 4px) * var(--lead) - 1px);
+  }
   body.archive-mode #archive-view > .terminal-header {
     background: transparent;
     border-bottom-color: transparent;
     pointer-events: none;
   }
   body.archive-mode #archive-view > .terminal-header :is(a, button) { pointer-events: auto; }
+  #archive-view:has(#archive.is-extracting) .header-path { visibility: hidden; }
+  #archive .preview-back {
+    left: 50%;
+    top: calc(-.5 * var(--terminal-header-height));
+    transform: translate(-50%, -50%);
+  }
   #archive { overflow: visible; }
   #archive .archive-visual {
     top: calc(-1 * var(--terminal-header-height));
@@ -213,6 +324,8 @@
   #archive .archive-scene { bottom: calc(-1 * var(--terminal-header-height)); }
   #archive .scene-caption { top: calc(56px + var(--terminal-header-height)); }
   #archive:not(.is-extracting) .archive-console { top: max(51px, 7.1vh); }
+  /* 右上角只容纳一行信息，进入特写后再显示系统标识。 */
+  #archive:not(.is-extracting) .archive-annotation > span:last-child { visibility: hidden; }
 }
 
 @media (max-width: 900px) {
@@ -227,6 +340,7 @@
   }
   #archive .archive-visual {
     position: relative;
+    --archive-stacked: 1;
     z-index: 0;
     order: 0;
     flex: none;
@@ -266,18 +380,34 @@
   #archive.is-extracting .file-info h2 { font-size: 22px; }
   #archive.is-extracting .file-info p { font-size: 16px; }
   #archive .preview-back {
-    top: 16px;
-    left: 2%;
+    top: -38px;
+    left: 0;
     width: auto;
-    min-height: 44px;
+    min-height: 40px;
+    padding-block: 5px;
     flex-direction: row;
     transform: none;
   }
   #archive .array-fallback { left: calc(45% + 5% * var(--fallback-close, 0)); top: 52%; }
-  #archive .fallback-file.selected { translate: 0 calc(var(--fallback-lift, 0px) * .68); }
+  #archive .fallback-file.selected { translate: 0 calc(var(--fallback-lift, 0px) * .64); }
+}
+
+/* 横屏的画布按可见高度布置，右侧目录和长简介在自身区域内滚动。 */
+@media (width > 900px) and (max-height: 680px) {
+  #archive-view { --terminal-header-height: clamp(54px, 11dvh, 72px); }
+  #archive {
+    height: calc(100dvh - var(--terminal-header-height));
+    min-height: 284px;
+  }
+  #archive.is-extracting .archive-console {
+    top: 19%;
+    max-height: calc(81% - 50px);
+  }
+  #archive.is-extracting .file-info { padding-top: 10px; }
+  #archive.is-extracting .file-info h2 { margin: 8px 0; font-size: 20px; }
+  #archive.is-extracting .file-info p { font-size: 15px; line-height: 1.65; margin-bottom: 12px; }
 }
 
 @media (max-width: 480px) {
   #archive .array-fallback { --fallback-zoom-max: 1.48; }
 }
-

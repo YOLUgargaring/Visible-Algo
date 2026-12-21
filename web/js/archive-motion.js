@@ -11,6 +11,7 @@ export const IDLE_PERIOD = 5_200;
 const FIRST_WAVE = { start: 560, travel: 730, duration: 1_180 };
 const RETURN_START = 2_780;
 const ARRAY_REST = 4_860;
+const CREST_TRAVEL = 13.5;
 export const smooth = (a, b, value) => {
   const t = Math.max(0, Math.min(1, (value - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -23,6 +24,8 @@ export function sampleArchiveExtraction(ms) {
     rippleAge: ms < EXTRACTION_CONFIRM ? ms : 0,
     rippleWeight: ms > 0 && ms < EXTRACTION_CONFIRM ? 1 : 0,
     lift: smooth(EXTRACTION_CONFIRM, EXTRACTION_REVEAL, ms),
+    slit: smooth(305, 685, ms) * (1 - smooth(960, 1_675, ms)),
+    retreat: .82 * smooth(510, 1_560, ms) + .14 * smooth(1_560, 2_600, ms),
     close: smooth(1_120, 2_800, ms),
     straighten: smooth(EXTRACTION_RESOLVE, EXTRACTION_DURATION, ms),
     frostReveal: smooth(EXTRACTION_REVEAL, 3_100, ms),
@@ -40,6 +43,8 @@ export function sampleArchiveReturn(from, ms, duration) {
     rippleAge: from.rippleAge,
     rippleWeight: from.rippleWeight * light,
     lift: from.lift * remaining,
+    slit: from.slit * light,
+    retreat: from.retreat * remaining,
     close: from.close * remaining,
     straighten: from.straighten * remaining,
     frostReveal: from.frostReveal * remaining,
@@ -55,27 +60,41 @@ export function sampleReadRipple(ms, distance) {
   return .16 * (1 - distance / 6) * waveProfile((ms - distance * 19) / 235);
 }
 
-export function sampleArchiveEntry(ms) {
+export function sampleArchiveEntry(ms, interruptedAt = null) {
   const drift = smooth(100, 2_150, ms);
   // 第一波经过时保留侧视，回涌抵达近端前开始沿阵列绕到斜前方。
-  const turn = smooth(2_460, 4_730, ms);
-  const returnGlow = smooth(2_430, 3_400, ms) * (1 - smooth(4_150, 5_150, ms));
+  const travel = smooth(2_460, 4_730, ms);
+  const takeover = interruptedAt == null ? 0 : smooth(0, 820, ms - interruptedAt);
+  // 侧移集中在转向中段，两端回到原取景。主动操作时直接过渡到浏览视角。
+  const orbit = travel * travel * (3 - 2 * travel);
+  const turn = 1 - (1 - (.68 * travel + .32 * orbit)) * (1 - takeover);
+  const truck = 4 * travel * (1 - travel) * (1 - takeover);
+  const remaining = 1 - smooth(RETURN_START, ARRAY_REST, ms);
+  const returnGlow = smooth(2_430, 3_400, ms) * (1 - smooth(4_150, 5_150, ms)) * (1 - takeover);
   return {
-    reveal: smooth(0, ENTRY_REVEAL, ms),
+    titleExit: smooth(0, 350, ms),
+    reveal: smooth(175, ENTRY_REVEAL, ms),
     haze: smooth(45, 350, ms) * (1 - smooth(680, 1_650, ms)),
-    guideLine: smooth(780, 1_120, ms),
-    guideText: smooth(1_050, 1_420, ms),
-    controls: smooth(1_520, ENTRY_OPEN, ms),
+    guideLine: smooth(285, 830, ms),
+    // 提示在原位退去。端点移至标题上方以后，才让章节与操作区出现。
+    guideText: smooth(445, 710, ms) * (1 - smooth(1_435, 1_615, ms)),
+    guideDock: smooth(1_615, 1_940, ms),
+    controls: smooth(1_940, ENTRY_OPEN, ms),
+    emphasis: smooth(3_970, ARRAY_REST, ms),
+    preview: smooth(ARRAY_REST - 180, ARRAY_REST, ms),
+    motion: truck,
+    crestRow: -CREST_TRAVEL * remaining * (1 - takeover),
+    shadow: 1 - (1 - smooth(RETURN_START, 3_610, ms)) * (1 - takeover),
     camera: {
       yaw: -86 + 3 * drift + 31 * turn,
       pitch: 10 + 1.8 * drift + 10.2 * turn,
       distance: 30.9 + .55 * drift - 5.05 * turn,
-      width: 11.78 + .32 * turn,
-      offset: .075 + .057 * turn,
+      width: 11.78 + .32 * turn - .24 * truck,
+      offset: .075 + .057 * turn + .024 * truck,
       height: .36 + .26 * turn,
     },
     columnScale: 1 - .07 * turn,
-    floorLight: .34 + .44 * smooth(40, 1_000, ms) - .26 * turn,
+    floorLight: .39 + .45 * smooth(40, 1_000, ms) - .32 * turn,
     halo: .86 - .14 * smooth(250, 1_400, ms) + .16 * returnGlow,
     canSelect: ms >= ENTRY_OPEN,
   };
@@ -90,8 +109,10 @@ export function sampleUnderlight(ms, column, row) {
   const radius = 3.15 + (settleRadius - 3.15) * settle;
   const beam = 1 - smooth(.24 * (1 - settle), radius, Math.abs(row - beamRow));
   const strength = smooth(start, start + 450, ms) * (.96 - .40 * settle);
-  const span = (1 - smooth(.95, 3.6, Math.abs(column))) * (1 - .19 * smooth(0, 1, Math.abs(column)));
-  return span * strength * beam;
+  const span = (1 - smooth(.95, 3.6, Math.abs(column))) * (1 - .26 * smooth(0, 1, Math.abs(column)));
+  // 透过相邻窄缝的余光比主光带更弱。收拢时保留两侧的长尾。
+  const spill = 1 - .21 * settle * smooth(0, 1.1, Math.abs(row - beamRow));
+  return span * strength * beam * spill;
 }
 
 // 固定的逻辑坐标投影到斜向传播轴，实例在屏外回收时不会改变同一文件的相位。
@@ -123,7 +144,7 @@ export function sampleArrayMotion(ms, x, z) {
   const remaining = 1 - smooth(RETURN_START, ARRAY_REST, ms);
   const lift = smooth(RETURN_START, 3_410, ms);
   const skew = .58 * Math.max(-4, Math.min(4, x));
-  const crestRow = -(13.5 - skew) * remaining;
+  const crestRow = -(CREST_TRAVEL - skew) * remaining;
   const row = (z - crestRow) / (1 + 2.6 * remaining);
   const column = x / (1 + 3.55 * remaining);
   return { height: lift * selectionLift(row, column), edge };

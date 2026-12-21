@@ -12,6 +12,24 @@ const chapterCopy = {
   杂项: ['MISCELLANEOUS', '观察如何离线重排操作，复用相邻查询之间的状态。'],
 };
 
+// 只在编号区原本拥有焦点时跟随方向键。切章时复用现有按钮，移除多余项。
+export function renderArchiveMarkers(container, modules, selected, choose) {
+  const doc = container.ownerDocument;
+  const focused = container.contains(doc.activeElement);
+  modules.forEach((mod, index) => {
+    const btn = container.children[index] ?? doc.createElement('button');
+    btn.className = 'file-marker' + (index === selected ? ' active' : '');
+    btn.textContent = String(index + 1).padStart(2, '0');
+    btn.title = mod.name;
+    btn.setAttribute('aria-label', mod.name);
+    btn.setAttribute('aria-pressed', String(index === selected));
+    btn.onclick = () => choose(index);
+    if (!container.children[index]) container.append(btn);
+  });
+  while (container.children.length > modules.length) container.children[modules.length].remove();
+  if (focused) container.children[selected]?.focus({ preventScroll: true });
+}
+
 export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, introVisit }) {
   const $ = id => root.querySelector('#' + id);
   const groups = CATEGORIES.map(name => {
@@ -21,6 +39,7 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
   const intro = $('intro');
   const archive = $('archive');
   const sceneHost = $('archive-scene');
+  const guideLine = root.querySelector('.archive-guide-line');
   const archiveConsole = root.querySelector('.archive-console');
   const header = root.querySelector('.terminal-header');
   const renderIntro = createIntroView(intro);
@@ -36,7 +55,15 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
   let returnFocus = null;
   let reading = null;
   let fileChosen = false;
+  let restoringFocus = false;
+  let keyboard = false;
   let scene;
+
+  // 自动停稳时保留取景。键盘操作则在页面和目录各自的滚动区域内，仅滚动到足以看到焦点。
+  function focusControl(node, reveal = keyboard) {
+    node.focus({ preventScroll: true });
+    if (reveal) node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 
   const playback = new IntroPlayback({
     render: (ms, quiet) => renderIntro(sampleIntro(ms, { reduced: quiet }), ms >= 100),
@@ -78,7 +105,7 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     const returning = reading?.state === 'returning';
     archive.classList.toggle('is-extracting', Boolean(reading));
     const status = returning ? '档案归位中' : preview ? '已展开 · 可查阅'
-      : reading ? readLabels[archive.dataset.scenePhase] ?? '确认档案' : '所选档案';
+      : reading ? readLabels[archive.dataset.scenePhase] ?? '确认档案' : fileChosen ? '所选档案' : '当前档案';
     if ($('selected-state').textContent !== status) $('selected-state').textContent = status;
     $('selected-number').hidden = !reading;
     $('selected-summary').hidden = !reading?.showSummary;
@@ -94,9 +121,36 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     const guide = $('archive-guide');
     guide.hidden = Boolean(reading);
     const text = playback.phase === 'handoff' ? '正在展开档案…'
-      : fileChosen ? `${$('selected-number').textContent} · ${current().name}` : '请选择算法档案';
+      : fileChosen ? `${$('selected-number').textContent} · ${current().name}`
+      : archive.dataset.guidance === 'preview' ? `预览 · ${$('selected-number').textContent}` : '请选择算法档案';
     const label = $('archive-guide-text');
     if (label.textContent !== text) label.textContent = text;
+  }
+
+  function endGuidance() {
+    delete archive.dataset.guidance;
+    archive.style.removeProperty('--entry-emphasis');
+    archive.style.removeProperty('--entry-preview');
+    guideLine.style.removeProperty('--preview-length');
+    guideLine.style.removeProperty('--preview-angle');
+  }
+
+  function aimPreviewLine() {
+    const tip = scene.previewCorner();
+    if (!tip) return;
+    const anchor = guideLine.getBoundingClientRect();
+    // 线端与盖板留一道窄缝。高过提示的峰顶仍用水平线，避免斜穿顶部导航。
+    const dx = Math.max(0, anchor.left - tip.right - 18);
+    const dy = Math.max(0, tip.top - anchor.top - 12);
+    guideLine.style.setProperty('--preview-length', Math.hypot(dx, dy) + 'px');
+    guideLine.style.setProperty('--preview-angle', -Math.atan2(dy, dx) + 'rad');
+  }
+
+  function takeControl() {
+    if (!archive.dataset.guidance || restoringFocus || playback.running || !inArchive) return;
+    endGuidance();
+    scene.interruptWaves();
+    updateArchiveGuide();
   }
 
   function syncPlaybackActivity() {
@@ -117,19 +171,6 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     void node.offsetWidth;
     node.classList.add('pulse');
   }
-  function renderMarkers() {
-    $('file-markers').replaceChildren();
-    groups[chapter].modules.forEach((mod, index) => {
-      const btn = document.createElement('button');
-      btn.className = 'file-marker' + (index === selections[chapter] ? ' active' : '');
-      btn.textContent = pad(index + 1);
-      btn.title = mod.name;
-      btn.setAttribute('aria-label', mod.name);
-      btn.setAttribute('aria-pressed', String(index === selections[chapter]));
-      btn.addEventListener('click', () => select(chapter, index));
-      $('file-markers').append(btn);
-    });
-  }
   function cancelOpen() {
     reading = null;
     scene.cancelExtraction();
@@ -144,12 +185,14 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     if (!returned || reading !== request) return;
     reading = null;
     syncReadControls();
-    $('open-file').focus({ preventScroll: true });
+    focusControl($('open-file'));
   }
   function select(col, row = selections[col], animate = true, travel, columnTravel) {
     cancelOpen();
     if (animate) {
+      takeControl();
       fileChosen = true;
+      $('selected-state').textContent = '所选档案';
       scene.interruptWaves();
     }
     const changed = chapter !== col;
@@ -168,7 +211,7 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     $('array-count').textContent = `${pad(group.modules.length)} ALGORITHMS / CYCLIC ARRAY`;
     $('scene-status').textContent = `${group.name} · 档案已就绪`;
     root.querySelectorAll('.chapter-tab').forEach((btn, i) => { btn.classList.toggle('active', i === col); btn.setAttribute('aria-pressed', String(i === col)); });
-    renderMarkers();
+    renderArchiveMarkers($('file-markers'), group.modules, selections[col], index => select(col, index));
     updateArchiveGuide();
     if (animate) animateCopy();
     if (changed && filterOpen) renderResults();
@@ -183,13 +226,15 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
   }
   async function openFile() {
     if (reading || !inArchive || playback.running || !scene.canSelect) return;
+    takeControl();
     closeFilter();
     const request = { id: current().id, state: 'opening', showSummary: false };
     reading = request;
     fileChosen = true;
     syncReadControls();
     const extracting = scene.extract(request);
-    $('close-preview').focus({ preventScroll: true });
+    // 矮横屏从下方目录抽取时，也要把上方特写带回视口。
+    focusControl($('close-preview'), true);
     const extracted = await extracting;
     if (reading !== request || request.state !== 'opening') return;
     if (!extracted) {
@@ -200,7 +245,7 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     request.state = 'preview';
     request.showSummary = true;
     syncReadControls();
-    if (document.activeElement === $('close-preview')) $('selected-name').focus({ preventScroll: true });
+    if (document.activeElement === $('close-preview')) focusControl($('selected-name'));
   }
   function enterDemo() {
     if (reading?.state !== 'preview' || !inArchive || playback.running) return;
@@ -240,18 +285,33 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     $('file-search').focus();
   }
 
-  function presentArchiveEntry(entry) {
+  function presentArchiveEntry(entry, resized = false) {
+    if (archive.dataset.guidance && entry.canSelect) {
+      archive.style.setProperty('--entry-emphasis', entry.emphasis.toFixed(3));
+      archive.style.setProperty('--entry-preview', entry.preview.toFixed(3));
+      if (entry.preview > 0 && (resized || !guideLine.style.getPropertyValue('--preview-length'))) aimPreviewLine();
+      if (entry.preview >= .5 && archive.dataset.guidance !== 'preview') {
+        archive.dataset.guidance = 'preview';
+        updateArchiveGuide();
+      }
+    }
     if (playback.phase !== 'handoff') return;
     intro.style.setProperty('--handoff', entry.reveal.toFixed(4));
+    intro.style.setProperty('--title-exit', entry.titleExit.toFixed(4));
+    intro.style.setProperty('--corner-exit', entry.guideDock.toFixed(4));
+    header.style.setProperty('--header-enter', entry.controls.toFixed(4));
     archive.style.setProperty('--archive-haze', entry.haze.toFixed(4));
+    sceneHost.style.setProperty('--entry-softness', (1 - entry.reveal).toFixed(4));
     archive.style.setProperty('--guide-line', entry.guideLine.toFixed(4));
     archive.style.setProperty('--guide-text', entry.guideText.toFixed(4));
+    archive.style.setProperty('--guide-dock', entry.guideDock.toFixed(4));
     archive.style.setProperty('--entry-controls', entry.controls.toFixed(4));
     if (entry.canSelect) playback.finish();
   }
 
   function startArchiveHandoff(elapsed, now) {
-    intro.dataset.handoff = '';
+    intro.dataset.handoff = sceneHost.dataset.renderer;
+    archive.dataset.guidance = 'approach';
     document.body.classList.add('is-archive-handoff');
     updateArchiveGuide();
     presentArchiveEntry(sampleArchiveEntry(0));
@@ -267,19 +327,22 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
 
   function restoreIntroFocus() {
     if (returnFocus?.isConnected && !returnFocus.closest('[hidden],[inert]')) {
-      returnFocus.focus({ preventScroll: true });
+      focusControl(returnFocus);
     } else if (!inArchive) {
       focusDemo();
     } else if (scene.canSelect) {
-      $('open-file').focus({ preventScroll: true });
+      focusControl($('open-file'));
     }
   }
 
   function finishIntro({ reason, snapArchive }) {
+    if (snapArchive || reason === 'route') endGuidance();
     document.body.classList.remove('is-booting', 'is-archive-handoff', 'is-intro-exit');
     header.inert = false;
+    header.style.removeProperty('--header-enter');
     workspace.inert = false;
     intro.inert = true;
+    sceneHost.style.removeProperty('--entry-softness');
     intro.hidden = true;
     if (inArchive && reason !== 'route') {
       introVisit.markPlayed();
@@ -289,10 +352,13 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     syncArchiveAccess();
     updateArchiveGuide();
     syncPlaybackActivity();
-    for (const property of ['--archive-haze', '--guide-line', '--guide-text', '--entry-controls']) {
+    for (const property of ['--archive-haze', '--guide-line', '--guide-text', '--guide-dock', '--entry-controls']) {
       archive.style.removeProperty(property);
     }
-    if (reason !== 'route') restoreIntroFocus();
+    if (reason !== 'route') {
+      restoringFocus = true;
+      try { restoreIntroFocus(); } finally { restoringFocus = false; }
+    }
     returnFocus = null;
   }
 
@@ -301,9 +367,11 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     const focusBefore = trigger ?? document.activeElement;
     returnFocus = focusBefore === document.body ? null : focusBefore;
     if (inArchive) {
+      endGuidance();
       cancelOpen();
       closeFilter();
       fileChosen = false;
+      $('selected-state').textContent = '当前档案';
     }
     root.hidden = false;
     document.body.classList.add('is-booting');
@@ -311,6 +379,8 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     workspace.inert = true;
     delete intro.dataset.handoff;
     intro.style.removeProperty('--handoff');
+    intro.style.removeProperty('--title-exit');
+    intro.style.removeProperty('--corner-exit');
     intro.style.removeProperty('--intro-exit');
     intro.classList.remove('exit');
     intro.hidden = false;
@@ -327,7 +397,10 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     root.classList.toggle('reduce-motion', reduced);
     $('motion-toggle').textContent = reduced ? '动态 · 关' : '动态 · 开';
     $('motion-toggle').setAttribute('aria-pressed', String(reduced));
-    if (reduced) playback.finish('skip');
+    if (reduced) {
+      takeControl();
+      playback.finish('skip');
+    }
     if (inArchive && !reading) scene.select(chapter, selections[chapter]);
   }
 
@@ -349,11 +422,12 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
       syncReadControls();
       syncPlaybackActivity();
       if (returning) pulse();
-      $('open-file').focus({ preventScroll: true });
+      focusControl($('open-file'));
     }
   }
 
   function leave() {
+    endGuidance();
     if (!inArchive && !playback.running) return;
     const leavingArchive = inArchive;
     inArchive = false;
@@ -376,6 +450,7 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     $('chapter-tabs').append(btn);
   });
   $('section-total').textContent = pad(groups.length);
+  for (const event of ['pointerdown', 'focusin', 'click']) root.addEventListener(event, takeControl, true);
   $('database-count').textContent = `${pad(groups.length)} 章节 / ${MODULES.length} 算法档案`;
   $('open-file').addEventListener('click', openFile);
   $('enter-demo').addEventListener('click', enterDemo);
@@ -400,7 +475,9 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     syncPlaybackActivity();
   });
   document.addEventListener('visibilitychange', syncPlaybackActivity);
+  document.addEventListener('pointerdown', () => { keyboard = false; }, true);
   document.addEventListener('keydown', event => {
+    if (['Tab', 'Enter', ' ', 'Escape'].includes(event.key) || event.key.startsWith('Arrow')) keyboard = true;
     if (event.defaultPrevented || (!inArchive && !playback.running)) return;
     if (event.key === 'Escape' && event.repeat) { event.preventDefault(); return; }
     if (playback.running) {
@@ -408,6 +485,7 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
       return;
     }
     if (!scene.canSelect) return;
+    if (event.key === 'Tab' || event.key.startsWith('Arrow') || event.key === 'Enter' || event.key === ' ') takeControl();
     if (event.key === 'Escape' && filterOpen) {
       event.preventDefault();
       closeFilter();
@@ -424,6 +502,9 @@ export function createArchiveView(root, { workspace, openAlgorithm, focusDemo, i
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       stepFile(event.key === 'ArrowDown' ? 1 : -1);
+    }
+    if (event.key.startsWith('Arrow') && archiveConsole.contains(document.activeElement)) {
+      document.activeElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   });
   setReduced(reduced);
