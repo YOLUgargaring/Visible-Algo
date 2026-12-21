@@ -60,10 +60,27 @@ function validCover(key, variant) {
     COVER_PARTS.has(name) && drawableCoverPart(data));
 }
 
-async function loadModel(name) {
-  const response = await fetch(new URL(`../assets/archive/${name}.json`, import.meta.url));
-  if (!response.ok) throw new Error(`File geometry unavailable: ${name}`);
-  return response.json();
+const modelLoads = new Map();
+
+function loadModel(name) {
+  const cached = modelLoads.get(name);
+  if (cached) return cached;
+  const task = fetch(new URL(`../assets/archive/${name}.json`, import.meta.url))
+    .then(response => {
+      if (!response.ok) throw new Error(`File geometry unavailable: ${name}`);
+      return response.json();
+    })
+    .catch(error => {
+      if (modelLoads.get(name) === task) modelLoads.delete(name);
+      throw error;
+    });
+  modelLoads.set(name, task);
+  return task;
+}
+
+function constrainedArchiveConnection() {
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  return Boolean(connection?.saveData || /^(slow-2g|2g)$/.test(connection?.effectiveType || ''));
 }
 
 const floorIllumination = `
@@ -422,7 +439,8 @@ export class ArchiveScene {
       idleArmed: false, idleElapsed: 0, idleWeight: 0, arrayObscured: false, arrayInView: true,
       motionOff: matchMedia('(prefers-reduced-motion: reduce)').matches,
       extracting: false, previewing: false, elapsed: 0, aspect: 1, last: null, frames: 0,
-      readRequest: null, returnMotion: null, coverModels: {} });
+      readRequest: null, returnMotion: null, coverModels: {}, idlePrefetchBanks: new Set(),
+      networkConstrained: false });
     this.navigation = new ArchiveNavigation(groups.map(group => group.modules.length));
     this.coverLoads = new Map();
     let numberTile = 0;
@@ -455,21 +473,41 @@ export class ArchiveScene {
   }
 
   prepare() {
+    if (constrainedArchiveConnection() && !this.webglReady) {
+      this.networkConstrained = true;
+      this.host.dataset.network = 'constrained';
+      this.useFallback();
+      return;
+    }
+    this.networkConstrained = false;
+    delete this.host.dataset.network;
     this.ready ??= this.initWebGL();
     this.prefetchSelection();
     if (!this.active) this.showWebGL();
+  }
+
+  loadCoverBank(bank) {
+    if (!bank || this.coverLoads.has(bank)) return;
+    const task = loadModel(bank)
+      .then(variants => this.installCoverBatch(bank, variants))
+      .catch(() => { this.coverLoads.delete(bank); });
+    this.coverLoads.set(bank, task);
   }
 
   prefetchSelection() {
     if (!this.renderer || this.rendererUnavailable) return;
     const chapter = this.coverEntries[this.category];
     const primary = chapter.find(({ bank }) => bank && bank !== ADDITIONAL_COVERS && bank !== DEFAULT_COVER_BANK)?.bank;
-    for (const bank of new Set([primary, chapter[this.index].bank])) {
-      if (!bank || this.coverLoads.has(bank)) continue;
-      const task = loadModel(bank)
-        .then(variants => this.installCoverBatch(bank, variants))
-        .catch(() => { this.coverLoads.delete(bank); });
-      this.coverLoads.set(bank, task);
+    const selectedBank = chapter[this.index]?.bank;
+    this.loadCoverBank(selectedBank);
+    if (primary && primary !== selectedBank && !this.idlePrefetchBanks.has(primary)) {
+      this.idlePrefetchBanks.add(primary);
+      const prefetch = () => {
+        this.idlePrefetchBanks.delete(primary);
+        this.loadCoverBank(primary);
+      };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(prefetch, { timeout: 1_500 });
+      else setTimeout(prefetch, 900);
     }
   }
 
