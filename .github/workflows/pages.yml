@@ -1,0 +1,69 @@
+name: Visible Algo Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '发布到 GitHub Pages（仅 main，保持未勾选只检查并打包）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check and package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check modules and prepare the static site
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import { MODULES } from './web/js/registry.js';
+          if (!MODULES.length) throw new Error('Empty algorithm registry');
+          console.log('Algorithms:', MODULES.length);
+          JS
+          find web/js web/data web/vendor -type f -name '*.js' -print0 | xargs -0 -n 1 node --check
+          mkdir _site
+          cp -R web/index.html web/assets web/css web/data web/js web/vendor _site/
+          cd _site
+          for file in index.html assets/favicon.svg css/style.css data/codeData.js js/main.js \
+              assets/archive/file-model-frosted.json vendor/three/three.module.min.js vendor/three/LICENSE; do
+            test -s "$file" || { echo "Missing or empty: $file"; exit 1; }
+          done
+          if find . -mindepth 1 \( -type l -o -name '.*' \) -print -quit | grep -q .; then
+            echo "Unexpected link or hidden file in the site"
+            exit 1
+          fi
+          echo "Site files: $(find . -type f | wc -l)"
+          du -sh .
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to Pages
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - uses: actions/deploy-pages@v5
+        id: deployment
