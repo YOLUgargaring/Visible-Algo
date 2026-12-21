@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Visible Algo</title>
+  <desc id="desc">VA algorithm archive mark</desc>
+  <rect width="64" height="64" rx="12" fill="#f1eae0"/>
+  <path d="M10 15 22 49 33 23M35 49 48 15 59 49M41 38h15" fill="none" stroke="#292a25" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="10" cy="15" r="3.2" fill="#a77f45"/>
+  <circle cx="22" cy="49" r="3.2" fill="#a77f45"/>
+  <circle cx="48" cy="15" r="3.2" fill="#a77f45"/>
+</svg>
